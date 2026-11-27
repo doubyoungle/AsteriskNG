@@ -35,6 +35,7 @@ import features.subscription.runtime.AndroidSubscriptionFetcher
 import features.subscription.toSubscriptionInstallConfigOrNull
 import features.subscription.usecase.SubscriptionInstallConfigUseCase
 import features.subscription.usecase.subscriptionInstallMessage
+import features.updater.AppUpdater
 import kotlinx.coroutines.launch
 import system.AndroidDocumentLauncher
 import system.AndroidLauncherIcon
@@ -148,6 +149,7 @@ class MainActivity : ComponentActivity() {
         }
         showAppContent()
         requestStartupPermissions()
+        lifecycleScope.launch { AppUpdater.check(applicationContext) }
         if (savedInstanceState == null) {
             readAutoConnectRequest(intent)
             handleExternalIntent(intent)
