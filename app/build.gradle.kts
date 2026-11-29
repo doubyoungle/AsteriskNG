@@ -18,6 +18,10 @@ val versionCatalog = extensions.getByType<VersionCatalogsExtension>().named("lib
 val protobufVersion = versionCatalog.findVersion("protobuf").get().requiredVersion
 val grpcVersion = versionCatalog.findVersion("grpc").get().requiredVersion
 
+val forkReleaseRevision = providers.gradleProperty("asteriskNgForkRevision").orNull
+val appVersionName = forkReleaseRevision?.let { "${ProjectConfig.VERSION_NAME}-r.$it" }
+    ?: ProjectConfig.VERSION_NAME
+
 android {
     namespace = "app"
     buildToolsVersion = ProjectConfig.BUILD_TOOLS_VERSION
@@ -39,7 +43,7 @@ android {
         minSdk = ProjectConfig.MIN_SDK
         targetSdk = ProjectConfig.TARGET_SDK
         versionCode = getGitVersionCode()
-        versionName = ProjectConfig.VERSION_NAME
+        versionName = appVersionName
     }
 
     androidResources {
@@ -121,6 +125,7 @@ tasks.named("preBuild") {
 }
 
 dependencies {
+    testImplementation(libs.junit)
     implementation(libs.compose.ui)
     implementation(libs.compose.foundation)
     implementation(libs.androidx.navigationevent)
@@ -193,7 +198,7 @@ val generateProjectInfo = tasks.register<GenerateProjectInfoTask>("generateProje
     description = "Generate ProjectInfo object for the app"
     packageName.set("app")
     projectName.set(ProjectConfig.PROJECT_NAME)
-    versionName.set(ProjectConfig.VERSION_NAME)
+    versionName.set(appVersionName)
     versionCode.set(getGitVersionCode())
     androidLibXrayLiteVersion.set(ProjectConfig.ANDROID_LIB_XRAY_LITE_VERSION)
     hevSocks5TunnelVersion.set(ProjectConfig.HEV_SOCKS5_TUNNEL_VERSION)
