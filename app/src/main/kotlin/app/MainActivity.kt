@@ -152,6 +152,7 @@ class MainActivity : ComponentActivity() {
         showAppContent()
         handleWidgetErrorIntent(intent)
         requestStartupPermissions()
+        lifecycleScope.launch { features.updater.AppUpdater.check(applicationContext) }
         if (savedInstanceState == null) {
             readAutoConnectRequest(intent)
             handleExternalIntent(intent)
