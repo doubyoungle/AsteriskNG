@@ -19,9 +19,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.LocalAppServices
 import app.R
 import java.io.File
 import kotlinx.coroutines.CancellationException
@@ -29,6 +31,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import ui.clipboard.setPlainText
 import ui.components.WarningConfirmDialog
 
 @Composable
@@ -44,6 +47,9 @@ internal fun AppUpdateSection() {
 private fun AppUpdateControls(activity: ComponentActivity) {
     val state by AppUpdater.state.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
+    val clipboard = LocalClipboard.current
+    val tipNotifier = LocalAppServices.current.tipNotifier
+    val copiedMessage = stringResource(R.string.common_copied)
     var downloading by remember { mutableStateOf(false) }
     var awaitingPermission by rememberSaveable { mutableStateOf(false) }
     var confirm by remember { mutableStateOf<UpdateAsset?>(null) }
@@ -115,6 +121,15 @@ private fun AppUpdateControls(activity: ComponentActivity) {
                 title = stringResource(if (apk == null) R.string.app_update_download else R.string.app_update_install),
                 enabled = !busy,
                 onClick = { if (apk == null) confirm = asset else requestInstall(apk) },
+            )
+            ArrowPreference(
+                title = stringResource(R.string.app_update_copy_link),
+                onClick = {
+                    scope.launch {
+                        clipboard.setPlainText(asset.url)
+                        tipNotifier.show(copiedMessage)
+                    }
+                },
             )
         }
     }

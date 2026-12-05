@@ -7,6 +7,7 @@
     <string name="app_update_current">Совместимых обновлений нет.</string>
     <string name="app_update_check_failed">Не удалось проверить обновления. Повторите попытку.</string>
     <string name="app_update_download">Скачать обновление</string>
+    <string name="app_update_copy_link">Копировать ссылку на обновление</string>
     <string name="app_update_confirm">Скачать совместимый APK и открыть установщик Android?</string>
     <string name="app_update_downloading">Скачивание обновления…</string>
     <string name="app_update_download_failed">Не удалось скачать или проверить обновление.</string>

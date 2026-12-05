@@ -7,6 +7,7 @@
     <string name="app_update_current">Không có phiên bản mới hơn tương thích.</string>
     <string name="app_update_check_failed">Không thể kiểm tra bản cập nhật. Hãy thử lại.</string>
     <string name="app_update_download">Tải bản cập nhật</string>
+    <string name="app_update_copy_link">Sao chép liên kết cập nhật</string>
     <string name="app_update_confirm">Tải APK tương thích và mở trình cài đặt Android?</string>
     <string name="app_update_downloading">Đang tải bản cập nhật…</string>
     <string name="app_update_download_failed">Không thể tải hoặc xác minh bản cập nhật.</string>

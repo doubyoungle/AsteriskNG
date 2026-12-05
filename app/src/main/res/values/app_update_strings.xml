@@ -7,6 +7,7 @@
     <string name="app_update_current">No compatible newer version is available.</string>
     <string name="app_update_check_failed">Could not check for updates. Try again.</string>
     <string name="app_update_download">Download update</string>
+    <string name="app_update_copy_link">Copy update link</string>
     <string name="app_update_confirm">Download the compatible APK and open the Android installer?</string>
     <string name="app_update_downloading">Downloading update…</string>
     <string name="app_update_download_failed">Could not download or verify the update.</string>
