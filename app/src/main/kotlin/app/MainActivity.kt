@@ -24,6 +24,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.journeyapps.barcodescanner.ScanContract
+import app.navigation.Route
 import data.AndroidAppStateStore
 import data.AppSettingsPreferences
 import engine.vpn.AndroidVpnPermissionRequester
@@ -148,9 +149,13 @@ class MainActivity : ComponentActivity() {
         }
         showAppContent()
         requestStartupPermissions()
-        lifecycleScope.launch { features.updater.AppUpdater.check(applicationContext) }
+        lifecycleScope.launch {
+            features.updater.AppUpdater.check(applicationContext)
+            features.updater.AppUpdateNotifier.sync(applicationContext)
+        }
         if (savedInstanceState == null) {
             readAutoConnectRequest(intent)
+            readUpdateNotificationRequest(intent)
             handleExternalIntent(intent)
         }
     }
@@ -184,6 +189,18 @@ class MainActivity : ComponentActivity() {
         pendingAutoConnect = true
     }
 
+    /**
+     * A tap on the update notification asks for the About page. A launch from recents replays
+     * the original intent, so only a fresh delivery counts as a request; the About section
+     * keeps the download and install flow.
+     */
+    private fun readUpdateNotificationRequest(intent: Intent?) {
+        if (intent?.action != features.updater.AppUpdateNotifier.ActionOpenAbout) return
+        if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        intent.action = null
+        (application as AsteriskApplication).requestNavigation(Route.About)
+    }
+
     private fun observeRecentTasksVisibility() {
         applyAppStateWhileStarted(AppState::hideRecentTasks) { value -> setRecentTasksHidden(value) }
     }
@@ -199,6 +216,7 @@ class MainActivity : ComponentActivity() {
         setIntent(intent)
         handleExternalIntent(intent)
         readAutoConnectRequest(intent)
+        readUpdateNotificationRequest(intent)
     }
 
     override fun onDestroy() {

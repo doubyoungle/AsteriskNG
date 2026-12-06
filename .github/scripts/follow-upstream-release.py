@@ -19,7 +19,7 @@ INITIAL_VERSION_CODE = 555
 FORK_POINT = "1805436e4276b2a2e595339c782316fc4a39cc8b"
 PROJECT_CONFIG = "buildSrc/src/main/kotlin/BuildConfig.kt"
 STABLE = r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"
-FORK = rf"({STABLE})-r\.[1-9][0-9]*"
+FORK = rf"({STABLE})-r\.(?P<revision>[1-9][0-9]*)"
 
 
 def run(*args, data=None):
@@ -50,6 +50,19 @@ def was_published(upstream_tag, fork_releases):
     return False
 
 
+def next_fork_revision(upstream_tag, fork_releases):
+    revisions = []
+    for release in fork_releases:
+        if release["draft"] or release["prerelease"]:
+            continue
+        match = re.fullmatch(FORK, release["tag_name"])
+        if match and match[1] == upstream_tag:
+            revisions.append(int(match["revision"]))
+    if not revisions:
+        raise ValueError(f"No published fork revision for upstream {upstream_tag}")
+    return max(revisions) + 1
+
+
 def official_tag_commit(upstream_tag):
     git_ref = json.loads(run("gh", "api", f"repos/{UPSTREAM}/git/ref/tags/{upstream_tag}"))["object"]
     while git_ref["type"] == "tag":
@@ -59,9 +72,9 @@ def official_tag_commit(upstream_tag):
     return git_ref["sha"]
 
 
-def release_candidate(upstream_release, fork_releases, repo):
+def release_candidate(upstream_release, fork_releases, repo, revision):
     upstream_tag = upstream_release["tag_name"]
-    fork_tag = f"{upstream_tag}-r.1"
+    fork_tag = f"{upstream_tag}-r.{revision}"
     fork_source = run("git", "rev-parse", "HEAD")
     run("git", "fetch", "--no-tags", f"https://github.com/{UPSTREAM}.git",
         "+refs/heads/main:refs/remotes/upstream/main",
@@ -105,11 +118,12 @@ def release_candidate(upstream_release, fork_releases, repo):
         raise ValueError("Fork overlay changed the upstream source version")
     properties = Path("gradle.properties")
     contents = properties.read_text()
-    revision = rf"^{REVISION_PROPERTY}=.*$"
-    if re.search(revision, contents, re.MULTILINE):
-        contents = re.sub(revision, f"{REVISION_PROPERTY}=1", contents, flags=re.MULTILINE)
+    revision_line = rf"^{REVISION_PROPERTY}=.*$"
+    property_value = f"{REVISION_PROPERTY}={revision}"
+    if re.search(revision_line, contents, re.MULTILINE):
+        contents = re.sub(revision_line, property_value, contents, flags=re.MULTILINE)
     else:
-        contents = f"{contents}\n{REVISION_PROPERTY}=1\n"
+        contents = f"{contents}\n{property_value}\n"
     properties.write_text(contents)
     run("git", "add", "gradle.properties")
     if "AppUpdateSection()" not in Path("app/src/main/kotlin/features/about/AboutPage.kt").read_text():
@@ -148,7 +162,11 @@ def main():
     latest_tag = latest["tag_name"]
     if sys.argv[1:] == ["--publish-check"]:
         tag = os.environ["RELEASE_TAG"]
-        if tag != f"{latest_tag}-r.1" or was_published(latest_tag, fork_releases):
+        if tag == f"{latest_tag}-r.1":
+            eligible = not was_published(latest_tag, fork_releases)
+        else:
+            eligible = tag == f"{latest_tag}-r.{next_fork_revision(latest_tag, fork_releases)}"
+        if not eligible:
             raise ValueError(f"{tag} is no longer the latest unpublished fork candidate")
         if official_tag_commit(latest_tag) != os.environ["UPSTREAM_COMMIT"]:
             raise ValueError(f"Upstream tag {latest_tag} moved after planning")
@@ -158,6 +176,7 @@ def main():
         return
 
     check_only = os.environ["CHECK_ONLY"] == "true"
+    next_revision = os.environ.get("NEXT_REVISION") == "true"
     override = os.environ.get("UPSTREAM_START_TAG")
     if override and not re.fullmatch(STABLE, override):
         raise ValueError("UPSTREAM_START_TAG must be a stable tag in vX.Y.Z format")
@@ -165,11 +184,14 @@ def main():
         start = json.loads(run("gh", "api", f"repos/{UPSTREAM}/releases/tags/{override}"))
         if start["draft"] or start["prerelease"]:
             raise ValueError("UPSTREAM_START_TAG must refer to a formal upstream release")
-    if version(latest_tag) < version(override or FIRST_TRACKED_TAG) or was_published(latest_tag, fork_releases):
+    if version(latest_tag) < version(override or FIRST_TRACKED_TAG) or (
+        not next_revision and was_published(latest_tag, fork_releases)
+    ):
         print(f"No pending fork release for upstream Latest {latest_tag}.")
         return
 
-    tag, candidate, upstream_commit, code, existing = release_candidate(latest, fork_releases, repo)
+    revision = next_fork_revision(latest_tag, fork_releases) if next_revision else 1
+    tag, candidate, upstream_commit, code, existing = release_candidate(latest, fork_releases, repo, revision)
     if check_only:
         print("Check only: no remote tag or release created. Build workflow was not invoked.")
         return
