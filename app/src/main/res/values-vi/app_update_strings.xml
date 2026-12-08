@@ -14,4 +14,7 @@
     <string name="app_update_install">Cài đặt bản cập nhật đã tải</string>
     <string name="app_update_install_failed">Không thể mở trình cài đặt Android.</string>
     <string name="app_update_permission_needed">Hãy cho phép ứng dụng này cài đặt ứng dụng không rõ nguồn gốc rồi thử lại.</string>
+    <string name="app_update_mirror">Dùng máy chủ gương GitHub</string>
+    <string name="app_update_mirror_summary">Tải bản cập nhật qua máy chủ gương công khai và quay lại GitHub nếu lỗi. APK vẫn được kiểm tra theo mã băm và chữ ký.</string>
+    <string name="app_update_notification_current">Đã là phiên bản mới nhất (%1$s, %2$d)</string>
 </resources>

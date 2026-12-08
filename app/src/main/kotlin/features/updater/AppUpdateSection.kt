@@ -31,6 +31,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.preference.ArrowPreference
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import ui.clipboard.setPlainText
 import ui.components.WarningConfirmDialog
 
@@ -55,6 +56,8 @@ private fun AppUpdateControls(activity: ComponentActivity) {
     var confirm by remember { mutableStateOf<UpdateAsset?>(null) }
     var downloadedName by rememberSaveable { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<Int?>(null) }
+    val context = activity.applicationContext
+    var mirrorEnabled by rememberSaveable { mutableStateOf(UpdateMirror.isEnabled(context)) }
     val asset = (state as? AppUpdater.Check.Available)?.asset
     val apk = downloadedName?.takeIf { it == asset?.name }?.let {
         File(activity.cacheDir, "updates/$it").takeIf(File::isFile)
@@ -113,7 +116,19 @@ private fun AppUpdateControls(activity: ComponentActivity) {
             enabled = !busy,
             onClick = {
                 message = null
-                scope.launch { AppUpdater.check(activity.applicationContext, manual = true) }
+                scope.launch {
+                    AppUpdater.check(activity.applicationContext, manual = true)
+                    AppUpdateNotifier.sync(activity.applicationContext, manual = true)
+                }
+            },
+        )
+        SwitchPreference(
+            title = stringResource(R.string.app_update_mirror),
+            summary = stringResource(R.string.app_update_mirror_summary),
+            checked = mirrorEnabled,
+            onCheckedChange = {
+                UpdateMirror.setEnabled(context, it)
+                mirrorEnabled = it
             },
         )
         if (asset != null) {

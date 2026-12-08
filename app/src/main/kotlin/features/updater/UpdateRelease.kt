@@ -71,7 +71,7 @@ internal fun loadUpdateMetadata(
     request: (String) -> MetadataResponse,
 ): String? {
     val latest = request("https://api.github.com/repos/$repository/releases/latest")
-    val response = if (latest.status == 403 || latest.status == 429) {
+    val response = if (latest.status == 403 || latest.status == 429 || latest.status == 0) {
         request("https://github.com/$repository/releases/latest/download/update-manifest.json")
     } else {
         latest

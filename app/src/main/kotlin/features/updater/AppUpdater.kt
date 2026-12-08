@@ -23,19 +23,22 @@ import java.util.zip.ZipFile
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal object AppUpdater {
     private const val Repository = "doubyoungle/AsteriskNG"
     private const val CheckInterval = 6 * 60 * 60 * 1000L
     private const val MaxMetadataBytes = 1024 * 1024
     private val nativeLibrary = Regex("""lib/([^/]+)/[^/]+[.]so""")
-    private val updateHosts = setOf("api.github.com", "github.com", "release-assets.githubusercontent.com")
     private const val ApkMimeType = "application/vnd.android.package-archive"
 
     sealed interface Check {
@@ -67,7 +70,7 @@ internal object AppUpdater {
                 checkState.value = Check.Checking
                 try {
                     val installed = context.packageManager.getPackageInfo(context.packageName, 0)
-                    val metadata = loadUpdateMetadata(Repository, ::readMetadata)
+                    val metadata = loadUpdateMetadata(Repository) { url -> readMetadata(context, url) }
                     coroutineContext.ensureActive()
                     val asset = metadata?.let {
                         selectUpdate(
@@ -90,11 +93,34 @@ internal object AppUpdater {
     suspend fun download(context: Context, asset: UpdateAsset): File = withContext(Dispatchers.IO) {
         val directory = File(context.cacheDir, "updates")
         if (!directory.isDirectory && !directory.mkdirs()) throw IOException("Cannot create update cache")
+        val candidates = UpdateMirror.downloadCandidates(context, asset.url)
+        val winner = if (candidates.size > 1) firstReachable(candidates) else null
+        val ordered = if (winner == null) candidates else listOf(winner) + candidates.filter { it != winner }
+        var lastError: Exception? = null
+        for (url in ordered) {
+            try {
+                return@withContext downloadFrom(context, asset, url, directory)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                android.util.Log.w("AppUpdater", "Update download failed from $url", error)
+                lastError = error
+            }
+        }
+        throw lastError ?: IOException("APK download failed")
+    }
+
+    private suspend fun downloadFrom(
+        context: Context,
+        asset: UpdateAsset,
+        url: String,
+        directory: File,
+    ): File {
         val temporary = File.createTempFile("partial-", ".apk", directory)
         val apk = File(directory, asset.name)
         try {
             val digest = MessageDigest.getInstance("SHA-256")
-            open(asset.url, "application/octet-stream") { connection ->
+            open(url, "application/octet-stream") { connection ->
                 if (connection.responseCode != 200) throw IOException("APK download failed (HTTP ${connection.responseCode})")
                 var received = 0L
                 connection.inputStream.use { input ->
@@ -121,10 +147,34 @@ internal object AppUpdater {
             if (!temporary.renameTo(apk)) throw IOException("Cannot save downloaded APK")
             directory.listFiles()?.filter { it != apk && it.name.startsWith("AsteriskNG_") }
                 ?.forEach { it.delete() }
-            apk
+            return apk
         } finally {
             temporary.delete()
         }
+    }
+
+    /** Picks the first mirror that answers a one-byte range request, so dead entries cost no download. */
+    private suspend fun firstReachable(urls: List<String>): String? = coroutineScope {
+        val reachable = Channel<String>(Channel.UNLIMITED)
+        val probes = urls.map { url ->
+            async(Dispatchers.IO) {
+                if (isReachable(url)) reachable.send(url)
+            }
+        }
+        val winner = withTimeoutOrNull(4_000) { reachable.receive() }
+        probes.forEach { it.cancel() }
+        winner
+    }
+
+    private fun isReachable(url: String): Boolean = try {
+        open(url, "application/octet-stream") { connection ->
+            connection.setRequestProperty("Range", "bytes=0-0")
+            val status = connection.responseCode
+            status in 200..299 &&
+                (connection.contentLengthLong > 0 || connection.getHeaderField("Content-Range") != null)
+        }
+    } catch (error: Exception) {
+        false
     }
 
     @Suppress("DEPRECATION")
@@ -181,7 +231,22 @@ internal object AppUpdater {
         })
     }
 
-    private fun readMetadata(url: String): MetadataResponse = open(url, "application/json") { connection ->
+    private fun readMetadata(context: Context, url: String): MetadataResponse {
+        var last = MetadataResponse(0)
+        for (candidate in UpdateMirror.metadataCandidates(context, url)) {
+            val response = try {
+                openMetadata(candidate)
+            } catch (error: Exception) {
+                android.util.Log.w("AppUpdater", "Release metadata request failed", error)
+                continue
+            }
+            if (response.status == 200) return response
+            last = response
+        }
+        return last
+    }
+
+    private fun openMetadata(url: String): MetadataResponse = open(url, "application/json") { connection ->
         val status = connection.responseCode
         if (status != 200) return@open MetadataResponse(status)
         val body = connection.inputStream.use { input ->
@@ -200,10 +265,10 @@ internal object AppUpdater {
 
     private inline fun <T> open(url: String, accept: String, read: (HttpURLConnection) -> T): T {
         var target = URI(url)
+        if (target.scheme != "https" || target.userInfo != null || !UpdateMirror.isAllowedHost(target.host)) {
+            throw IOException("Unexpected update URL")
+        }
         repeat(6) {
-            if (target.scheme != "https" || target.host !in updateHosts || target.userInfo != null) {
-                throw IOException("Unexpected update URL")
-            }
             val connection = target.toURL().openConnection() as HttpURLConnection
             try {
                 connection.instanceFollowRedirects = false
@@ -214,6 +279,7 @@ internal object AppUpdater {
                 if (connection.responseCode !in setOf(301, 302, 303, 307, 308)) return read(connection)
                 val location = connection.getHeaderField("Location") ?: throw IOException("Missing redirect location")
                 target = target.resolve(location)
+                if (target.scheme != "https" || target.userInfo != null) throw IOException("Unexpected update URL")
             } finally {
                 connection.disconnect()
             }

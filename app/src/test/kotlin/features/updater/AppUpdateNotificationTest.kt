@@ -14,4 +14,9 @@ class AppUpdateNotificationTest {
         assertFalse(shouldNotify(684, 684))
         assertTrue(shouldNotify(685, 684))
     }
+
+    @Test
+    fun manualCheckAlwaysReportsItsResult() {
+        assertTrue(shouldNotify(684, 684, force = true))
+    }
 }

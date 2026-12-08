@@ -58,6 +58,15 @@ class UpdateReleaseTest {
         assertNull(loadUpdateMetadata(repository) { MetadataResponse(404) })
     }
 
+    @Test
+    fun usesStaticManifestWhenTheApiIsUnreachable() {
+        val metadata = loadUpdateMetadata(repository) { url ->
+            if (url.startsWith("https://api.")) MetadataResponse(0)
+            else MetadataResponse(200, release(apk("arm64-v8a")))
+        }
+        assertEquals(660L, select(requireNotNull(metadata), 659)?.versionCode)
+    }
+
     private fun select(metadata: String, installed: Long) = selectUpdate(metadata, repository, installed, abis)
 
     private fun release(vararg assets: String) =

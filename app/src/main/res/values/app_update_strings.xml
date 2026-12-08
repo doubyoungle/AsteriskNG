@@ -14,4 +14,7 @@
     <string name="app_update_install">Install downloaded update</string>
     <string name="app_update_install_failed">Could not open the Android installer.</string>
     <string name="app_update_permission_needed">Allow this app to install unknown apps, then try again.</string>
+    <string name="app_update_mirror">Use GitHub mirror</string>
+    <string name="app_update_mirror_summary">Download the update through a public mirror and fall back to GitHub. The APK is still verified against the release digest and signature.</string>
+    <string name="app_update_notification_current">Already up to date (%1$s, %2$d)</string>
 </resources>

@@ -14,4 +14,7 @@
     <string name="app_update_install">安装已下载的更新</string>
     <string name="app_update_install_failed">无法打开 Android 安装程序。</string>
     <string name="app_update_permission_needed">请允许此应用安装未知来源的应用，然后重试。</string>
+    <string name="app_update_mirror">使用 GitHub 镜像</string>
+    <string name="app_update_mirror_summary">经公共镜像下载更新，失败时自动回退 GitHub；仍会校验 APK 摘要与签名。</string>
+    <string name="app_update_notification_current">当前已是最新版本（%1$s，%2$d）</string>
 </resources>
