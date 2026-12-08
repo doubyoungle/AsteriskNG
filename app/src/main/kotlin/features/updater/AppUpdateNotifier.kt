@@ -4,6 +4,7 @@
 package features.updater
 
 import android.Manifest
+import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -28,7 +29,8 @@ import system.AndroidLauncherIcon
 internal object AppUpdateNotifier {
     const val ActionOpenAbout = "features.updater.action.OPEN_ABOUT"
 
-    private const val ChannelId = "app_updates"
+    private const val ChannelId = "app_updates_v2"
+    private const val LegacyChannelId = "app_updates"
     private const val NotificationId = 7
     private const val NotifiedVersionCodeKey = "notified_version_code"
     private const val PreferencesName = "app_updates"
@@ -95,9 +97,15 @@ internal object AppUpdateNotifier {
             NotificationChannel(
                 ChannelId,
                 context.getString(R.string.app_update_title),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ),
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                enableVibration(true)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            },
         )
+        // The v1 channel was IMPORTANCE_DEFAULT and cannot be reconfigured in place; remove it so
+        // the notification settings show a single update channel.
+        manager.deleteNotificationChannel(LegacyChannelId)
         val contentIntent = PendingIntent.getActivity(
             context,
             0,
@@ -111,8 +119,8 @@ internal object AppUpdateNotifier {
             .setContentTitle(context.getString(R.string.app_update_title))
             .setContentText(text)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setOnlyAlertOnce(false)
             .setAutoCancel(true)
             .setContentIntent(contentIntent)
             .build()
