@@ -138,6 +138,7 @@ jobs:
 
           build_tools_package="build-tools/$build_tools_version"
           ndk_package="ndk/$ndk_version"
+          cmake_package="$(printf '%s\n' "$available_packages" | awk '$1 ~ /^cmake\/[0-9]/ { print $1 }' | sort -V | tail -n 1)"
 
           if ! grep -Fxq "$build_tools_package" <<< "$available_packages"; then
             echo "::error::Android build-tools package $build_tools_package requested by ProjectConfig.BUILD_TOOLS_VERSION is not available from Android CLI."
@@ -147,8 +148,12 @@ jobs:
             echo "::error::Android NDK package $ndk_package requested by ProjectConfig.NDK_VERSION is not available from Android CLI."
             exit 1
           fi
+          if [ -z "$cmake_package" ]; then
+            echo "::error::No Android CMake package is available from Android CLI."
+            exit 1
+          fi
 
-          "${android_sdk[@]}" install platform-tools "$platform_package" "platforms/android-${target_sdk}.${target_sdk_minor}" "$build_tools_package" "$ndk_package"
+          "${android_sdk[@]}" install platform-tools "$platform_package" "platforms/android-${target_sdk}.${target_sdk_minor}" "$build_tools_package" "$ndk_package" "$cmake_package"
 
           echo "ANDROID_BUILD_TOOLS_VERSION=$build_tools_version" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk_version" >> "$GITHUB_ENV"
@@ -241,7 +246,7 @@ jobs:
           fi
 
           version_code="$(git rev-list --count HEAD)"
-          mkdir -p release-artifacts github-release-artifacts
+          mkdir -p release-artifacts
 
           shopt -s nullglob
           for apk in signed-apks/*.apk; do
@@ -256,22 +261,16 @@ jobs:
             esac
 
             cp "$apk" "release-artifacts/AsteriskNG_${version_name}-${version_code}-${abi}.apk"
-            cp "$apk" "github-release-artifacts/AsteriskNG-${abi}.apk"
           done
 
           if ! find release-artifacts -type f -name "*.apk" | grep -q .; then
             echo "::error::No release APKs were found under signed-apks."
             exit 1
           fi
-          if ! find github-release-artifacts -type f -name "*.apk" | grep -q .; then
-            echo "::error::No GitHub Release APKs were found under signed-apks."
-            exit 1
-          fi
 
           echo "version_name=$version_name" >> "$GITHUB_OUTPUT"
           echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
           ls -lh release-artifacts
-          ls -lh github-release-artifacts
 
       - name: Upload arm64-v8a APK artifact
         uses: actions/upload-artifact@v7
@@ -394,7 +393,7 @@ jobs:
             echo
             echo "### APK artifacts"
             echo
-            find github-release-artifacts -maxdepth 1 -type f -name "*.apk" -printf "- %f\n" | sort
+            find release-artifacts -maxdepth 1 -type f -name "*.apk" -printf "- %f\n" | sort
           } > release-notes.md
 
           echo "previous_tag=$previous_tag" >> "$GITHUB_OUTPUT"
@@ -410,13 +409,13 @@ jobs:
           set -euo pipefail
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
-            gh release upload "$TAG_NAME" github-release-artifacts/*.apk --clobber
+            gh release upload "$TAG_NAME" release-artifacts/*.apk --clobber
             gh release edit "$TAG_NAME" \
               --title "AsteriskNG $TAG_NAME" \
               --notes-file release-notes.md \
               --latest
           else
-            gh release create "$TAG_NAME" github-release-artifacts/*.apk \
+            gh release create "$TAG_NAME" release-artifacts/*.apk \
               --title "AsteriskNG $TAG_NAME" \
               --notes-file release-notes.md \
               --latest
