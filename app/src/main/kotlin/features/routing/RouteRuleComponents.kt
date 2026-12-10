@@ -5,7 +5,6 @@ package features.routing
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,7 +37,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,9 +53,9 @@ import engine.xray.isValidXrayExternalDomainRule
 import engine.xray.isXrayExternalDomainRuleCandidate
 import features.proxy.app.AppPackagePickerAction
 import features.routing.model.RouteRule
+import features.routing.model.RouteRuleNetwork
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
-import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
@@ -70,8 +68,11 @@ import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
 import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.icon.extended.Edit
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
+import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import ui.components.AdaptiveBottomSheet
+import ui.layout.EditorEntryTransition
+import ui.layout.InlineEditorPane
 import ui.components.IconDropdownMenu
 import ui.components.IconDropdownMenuEntry
 import ui.components.StringListEditor
@@ -215,13 +216,14 @@ internal fun RouteRuleEditor(
     val newRuleName = stringResource(R.string.routing_new_rule)
     val unnamedRuleName = stringResource(R.string.routing_unnamed_rule)
     var remarks by remember(editorSession, initialRule, newRuleName) { mutableStateOf(initialRule?.remarks ?: newRuleName) }
-    var domains by remember(editorSession, initialRule) { mutableStateOf(initialRule?.domain ?: listOf("geosite:category")) }
+    var domains by remember(editorSession, initialRule) { mutableStateOf(initialRule?.domain.orEmpty()) }
     var ips by remember(editorSession, initialRule) { mutableStateOf(initialRule?.ip ?: emptyList()) }
     var ports by remember(editorSession, initialRule) { mutableStateOf(initialRule?.port ?: "") }
     var process by remember(editorSession, initialRule) { mutableStateOf(initialRule?.process ?: emptyList()) }
     var protocol by remember(editorSession, initialRule) { mutableStateOf(initialRule?.protocol ?: "") }
-    var network by remember(editorSession, initialRule) { mutableStateOf(initialRule?.network ?: "") }
-    val canSave = isPortList(ports) && isRouteNetworkList(network)
+    val initialNetwork = remember(initialRule) { RouteRuleNetwork.fromValue(initialRule?.network.orEmpty()) }
+    var network by remember(editorSession, initialRule) { mutableStateOf(initialNetwork) }
+    val canSave = isPortList(ports) && network != null
     val currentOutbound = initialRule?.outboundTag?.takeIf { it.isNotBlank() }
     val effectiveOutboundOptions = remember(outboundOptions, currentOutbound) {
         if (currentOutbound != null && outboundOptions.none { it.tag == currentOutbound }) {
@@ -239,14 +241,15 @@ internal fun RouteRuleEditor(
     var pendingIps by remember(editorSession) { mutableStateOf(false) }
     var pendingProcess by remember(editorSession) { mutableStateOf(false) }
     val dirty = remarks != (initialRule?.remarks ?: newRuleName) ||
-        domains != (initialRule?.domain ?: listOf("geosite:category")) ||
+        domains != initialRule?.domain.orEmpty() ||
         ips != initialRule?.ip.orEmpty() || process != initialRule?.process.orEmpty() ||
         ports != initialRule?.port.orEmpty() || protocol != initialRule?.protocol.orEmpty() ||
-        network != initialRule?.network.orEmpty() || outbound.tag != (currentOutbound ?: DefaultRouteOutboundTag) ||
+        network != initialNetwork || outbound.tag != (currentOutbound ?: DefaultRouteOutboundTag) ||
         pendingDomains || pendingIps || pendingProcess
     SideEffect { onDirtyChanged(show && dirty) }
     val saveRule = {
-        if (canSave) {
+        val selectedNetwork = network
+        if (show && canSave && selectedNetwork != null) {
             onSave(
                 RouteRule(
                     id = initialRule?.id ?: nextRuleId,
@@ -257,14 +260,13 @@ internal fun RouteRuleEditor(
                     port = ports.trim(),
                     process = process.toTrimmedNonEmptyDistinctList(),
                     protocol = protocol.trim(),
-                    network = network.trim(),
+                    network = selectedNetwork.value,
                     enabled = initialRule?.enabled ?: true,
                 ),
             )
         }
     }
 
-    if (inline && !show) return
     val title = stringResource(if (initialRule == null) R.string.routing_add_rule else R.string.routing_edit_rule)
     val cancel: @Composable () -> Unit = {
         TextButton(text = stringResource(R.string.common_cancel), onClick = onDismissRequest)
@@ -321,20 +323,18 @@ internal fun RouteRuleEditor(
     }
     val form = remember(editorSession) { movableContentOf { formContent.value() } }
     if (inline) {
-        BackHandler(onBack = onDismissRequest)
-        val alpha = remember { Animatable(0f) }
-        LaunchedEffect(editorSession) {
-            alpha.snapTo(0f)
-            alpha.animateTo(1f, folmeSpring(damping = 0.95f, response = 0.4f))
-        }
-        Column(
-            modifier = modifier.fillMaxSize()
-                .graphicsLayer { this.alpha = alpha.value }
-                .clip(RoundedCornerShape(16.dp))
-                .background(MiuixTheme.colorScheme.surface),
-        ) {
-            RouteRuleEditorHeader(title = title, startAction = cancel, endAction = save)
-            Box(Modifier.weight(1f)) { form() }
+        BackHandler(enabled = show, onBack = onDismissRequest)
+        InlineEditorPane(show = show, modifier = modifier) {
+            EditorEntryTransition(selectedId = editorSession, animateChanges = show) {
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(MiuixTheme.colorScheme.surface),
+                ) {
+                    RouteRuleEditorHeader(title = title, startAction = cancel, endAction = save)
+                    Box(Modifier.weight(1f)) { form() }
+                }
+            }
         }
     } else {
         AdaptiveBottomSheet(
@@ -438,7 +438,7 @@ private fun RouteRuleEditorContent(
     process: List<String>,
     ports: String,
     protocol: String,
-    network: String,
+    network: RouteRuleNetwork?,
     effectiveOutboundOptions: List<RouteRuleOutboundOption>,
     outbound: RouteRuleOutboundOption,
     onRemarksChange: (String) -> Unit,
@@ -447,7 +447,7 @@ private fun RouteRuleEditorContent(
     onProcessChange: (List<String>) -> Unit,
     onPortsChange: (String) -> Unit,
     onProtocolChange: (String) -> Unit,
-    onNetworkChange: (String) -> Unit,
+    onNetworkChange: (RouteRuleNetwork) -> Unit,
     onOutboundChange: (RouteRuleOutboundOption) -> Unit,
     onPendingDomainsChange: (Boolean) -> Unit,
     onPendingIpsChange: (Boolean) -> Unit,
@@ -458,9 +458,7 @@ private fun RouteRuleEditorContent(
     val ipInvalidMessage = stringResource(R.string.routing_ip_invalid)
     val processInvalidMessage = stringResource(R.string.routing_process_invalid)
     val portInvalidMessage = stringResource(R.string.routing_port_invalid)
-    val networkInvalidMessage = stringResource(R.string.routing_network_invalid)
     val portError = if (ports.isBlank() || isPortList(ports)) null else portInvalidMessage
-    val networkError = if (network.isBlank() || isRouteNetworkList(network)) null else networkInvalidMessage
 
     key(editorKey) {
     Column {
@@ -507,6 +505,7 @@ private fun RouteRuleEditorContent(
             headerActions = {
                 AppPackagePickerAction(
                     values = process,
+                    excludeSelf = true,
                     onValuesChange = onProcessChange,
                 )
             },
@@ -540,20 +539,23 @@ private fun RouteRuleEditorContent(
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
         )
-        TextField(
-            state = rememberTextFieldState(initialText = network),
-            inputTransformation = InputTransformation {
-                onNetworkChange(asCharSequence().toString())
+        WindowDropdownPreference(
+            title = stringResource(R.string.routing_network_label),
+            items = RouteRuleNetwork.entries.map { option ->
+                when (option) {
+                    RouteRuleNetwork.Unrestricted -> stringResource(R.string.routing_network_unrestricted)
+                    RouteRuleNetwork.Tcp -> "TCP"
+                    RouteRuleNetwork.Udp -> "UDP"
+                    RouteRuleNetwork.TcpAndUdp -> "TCP + UDP"
+                }
             },
-            label = stringResource(R.string.routing_network_label),
-            lineLimits = TextFieldLineLimits.SingleLine,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = if (networkError == null) 12.dp else 4.dp),
+            selectedIndex = network?.ordinal ?: -1,
+            modifier = Modifier.padding(bottom = if (network != null) 12.dp else 4.dp),
+            onSelectedIndexChange = { onNetworkChange(RouteRuleNetwork.entries[it]) },
         )
-        networkError?.let {
+        if (network == null) {
             StringListStatusText(
-                text = it,
+                text = stringResource(R.string.routing_network_invalid),
                 error = true,
                 modifier = Modifier.padding(bottom = 8.dp),
             )
@@ -638,14 +640,4 @@ private fun routeIpInputError(input: String, invalidMessage: String): String? {
 
 private fun routeProcessInputError(input: String, invalidMessage: String): String? {
     return if (input.any(Char::isWhitespace)) invalidMessage else null
-}
-
-private fun isRouteNetworkList(value: String): Boolean {
-    val trimmed = value.trim()
-    if (trimmed.isEmpty()) return true
-
-    val allowedNetworks = setOf("tcp", "udp")
-    return trimmed.split(",")
-        .map { it.trim().lowercase() }
-        .all { it in allowedNetworks }
 }

@@ -39,6 +39,7 @@ internal data class ProxyServerListSubscriptionUpdate(
 
 internal data class SubscriptionGroupFetchIdentity(
     val url: String,
+    val aliasFilter: String,
     val userAgent: String,
     val updateInterval: String,
     val requestHeaders: Map<String, String>?,
@@ -50,6 +51,7 @@ internal data class SubscriptionGroupFetchIdentity(
 internal fun SubscriptionGroupState.subscriptionFetchIdentity(): SubscriptionGroupFetchIdentity {
     return SubscriptionGroupFetchIdentity(
         url = url,
+        aliasFilter = aliasFilter,
         userAgent = userAgent,
         updateInterval = updateInterval,
         requestHeaders = requestHeaders,
@@ -235,7 +237,7 @@ internal fun AppState.withUpdatedSubscriptionServers(
         nextServers.any { server -> server.id == selectedProxyServerId } -> selectedProxyServerId
         else -> proxyServers.firstOrNull { server -> server.groupId !in updatedGroupIds }?.id
             ?: nextServers.firstOrNull()?.id
-            ?: selectedProxyServerId
+            ?: 0
     }
     val remoteNamesByGroupId = applicableUpdates.associate { update -> update.groupId to update.remoteName }
     val takenNames = subscriptionGroups.mapTo(mutableListOf()) { group -> group.name }
@@ -303,17 +305,19 @@ internal fun List<ProxyServerState>.deleteDuplicateServersInGroup(
     currentGroupServerIds: Set<Int>,
     selectedProxyServerId: Int,
 ): ProxyServerListDuplicateDeleteResult {
-    val keptServerIdsByUrl = mutableMapOf<String, Int>()
+    val keptServerIds = mutableMapOf<Pair<String, VLESS?>, Int>()
     val duplicateServerIds = mutableSetOf<Int>()
     forEach { server ->
         val url = runCatching { server.server.getUrlOrNull() }.getOrNull()
         if (server.id in currentGroupServerIds && url != null) {
-            val keptServerId = keptServerIdsByUrl[url]
+            // XDRIVE shares only the basic fields, so different storage configurations can have the same URL.
+            val key = url to (server.server as? VLESS)?.takeIf(VLESS::usesXdrive)
+            val keptServerId = keptServerIds[key]
             if (keptServerId == null) {
-                keptServerIdsByUrl[url] = server.id
+                keptServerIds[key] = server.id
             } else if (server.id == selectedProxyServerId) {
                 duplicateServerIds += keptServerId
-                keptServerIdsByUrl[url] = server.id
+                keptServerIds[key] = server.id
             } else {
                 duplicateServerIds += server.id
             }

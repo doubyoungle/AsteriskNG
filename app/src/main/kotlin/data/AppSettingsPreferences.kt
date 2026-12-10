@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
 import app.AppState
+import app.withNormalizedConnectionTestSettings
+import engine.xray.XrayObservatorySettings
 import app.CustomResourceFileState
 import features.settings.servicecontrol.ServiceControlSchedule
 import features.settings.servicecontrol.ServiceControlKeyguard
@@ -52,6 +54,7 @@ internal class AppSettingsPreferences(
             preferences.getInt(KeyNextCustomResourceFileId, defaults.nextCustomResourceFileId),
             (customResourceFiles.maxOfOrNull { file -> file.id } ?: 0) + 1,
         )
+        val observatoryDefaults = defaults.observatorySettings
         return defaults.copy(
             colorMode = preferences.getInt(KeyColorMode, defaults.colorMode).let { storedMode ->
                 when (storedMode) {
@@ -98,6 +101,10 @@ internal class AppSettingsPreferences(
                 KeyLocalProxyPassword,
                 defaults.localProxyPassword,
             ) ?: defaults.localProxyPassword,
+            enableVpnPrivateAddressBypass = preferences.getBoolean(
+                KeyEnableVpnPrivateAddressBypass,
+                defaults.enableVpnPrivateAddressBypass,
+            ),
             enableVpnAppendHttpProxy = preferences.getBoolean(
                 KeyEnableVpnAppendHttpProxy,
                 defaults.enableVpnAppendHttpProxy,
@@ -180,6 +187,15 @@ internal class AppSettingsPreferences(
                 KeyFragmentInterval,
                 defaults.fragmentInterval,
             ) ?: defaults.fragmentInterval,
+            connectionTestUrl = preferences.getString(KeyConnectionTestUrl, defaults.connectionTestUrl) ?: defaults.connectionTestUrl,
+            connectionTestConcurrent = preferences.getInt(KeyConnectionTestConcurrent, defaults.connectionTestConcurrent),
+            observatorySettings = XrayObservatorySettings(
+                leastPingInterval = preferences.getString(KeyObservatoryLeastPingInterval, observatoryDefaults.leastPingInterval) ?: observatoryDefaults.leastPingInterval,
+                leastLoadInterval = preferences.getString(KeyObservatoryLeastLoadInterval, observatoryDefaults.leastLoadInterval) ?: observatoryDefaults.leastLoadInterval,
+                leastLoadMethod = preferences.getString(KeyObservatoryLeastLoadMethod, observatoryDefaults.leastLoadMethod) ?: observatoryDefaults.leastLoadMethod,
+                leastLoadSampling = preferences.getInt(KeyObservatoryLeastLoadSampling, observatoryDefaults.leastLoadSampling),
+                leastLoadTimeout = preferences.getString(KeyObservatoryLeastLoadTimeout, observatoryDefaults.leastLoadTimeout) ?: observatoryDefaults.leastLoadTimeout,
+            ).normalized(),
             enableTrafficStatsNotification = preferences.getBoolean(
                 KeyEnableTrafficStatsNotification,
                 defaults.enableTrafficStatsNotification,
@@ -200,6 +216,9 @@ internal class AppSettingsPreferences(
                 KeyEnableDirectDnsForProxyServerDomains,
                 defaults.enableDirectDnsForProxyServerDomains,
             ),
+            enableDnsParallelQuery = preferences.getBoolean(KeyEnableDnsParallelQuery, defaults.enableDnsParallelQuery),
+            enableDnsServeStale = preferences.getBoolean(KeyEnableDnsServeStale, defaults.enableDnsServeStale),
+            enableDnsValidateRegion = preferences.getBoolean(KeyEnableDnsValidateRegion, defaults.enableDnsValidateRegion),
             dnsHosts = preferences.getStringList(KeyDnsHosts, defaults.dnsHosts),
             transparentProxyPort = preferences.getString(
                 KeyTransparentProxyPort,
@@ -235,7 +254,7 @@ internal class AppSettingsPreferences(
             ignoredInterfaces = preferences.getStringList(KeyIgnoredInterfaces, defaults.ignoredInterfaces),
             privateAddressCidrs = preferences.getStringList(KeyPrivateAddressCidrs, defaults.privateAddressCidrs),
             proxyAppListMode = preferences.getInt(KeyProxyAppListMode, defaults.proxyAppListMode),
-        )
+        ).withNormalizedConnectionTestSettings()
     }
 
     fun save(state: AppState) {
@@ -260,6 +279,7 @@ internal class AppSettingsPreferences(
             .putBoolean(KeyLocalProxyListenAllInterfaces, state.localProxyListenAllInterfaces)
             .putString(KeyLocalProxyUsername, state.localProxyUsername)
             .putString(KeyLocalProxyPassword, state.localProxyPassword)
+            .putBoolean(KeyEnableVpnPrivateAddressBypass, state.enableVpnPrivateAddressBypass)
             .putBoolean(KeyEnableVpnAppendHttpProxy, state.enableVpnAppendHttpProxy)
             .putBoolean(KeyEnableVpnHevTun, state.enableVpnHevTun)
             .putBoolean(KeyEnableAutoConnect, state.enableAutoConnect)
@@ -296,6 +316,13 @@ internal class AppSettingsPreferences(
             .putString(KeyFragmentPackets, state.fragmentPackets)
             .putString(KeyFragmentLength, state.fragmentLength)
             .putString(KeyFragmentInterval, state.fragmentInterval)
+            .putString(KeyConnectionTestUrl, state.connectionTestUrl)
+            .putInt(KeyConnectionTestConcurrent, state.connectionTestConcurrent)
+            .putString(KeyObservatoryLeastPingInterval, state.observatorySettings.leastPingInterval)
+            .putString(KeyObservatoryLeastLoadInterval, state.observatorySettings.leastLoadInterval)
+            .putString(KeyObservatoryLeastLoadMethod, state.observatorySettings.leastLoadMethod)
+            .putInt(KeyObservatoryLeastLoadSampling, state.observatorySettings.leastLoadSampling)
+            .putString(KeyObservatoryLeastLoadTimeout, state.observatorySettings.leastLoadTimeout)
             .putBoolean(KeyEnableTrafficStatsNotification, state.enableTrafficStatsNotification)
             .putBoolean(KeyEnableBroadcastControl, state.enableBroadcastControl)
             .putBoolean(KeyEnableIpv6, state.enableIpv6)
@@ -306,6 +333,9 @@ internal class AppSettingsPreferences(
             .putStringList(KeyDirectDns, state.directDns)
             .putStringList(KeyDirectDnsDomains, state.directDnsDomains)
             .putBoolean(KeyEnableDirectDnsForProxyServerDomains, state.enableDirectDnsForProxyServerDomains)
+            .putBoolean(KeyEnableDnsParallelQuery, state.enableDnsParallelQuery)
+            .putBoolean(KeyEnableDnsServeStale, state.enableDnsServeStale)
+            .putBoolean(KeyEnableDnsValidateRegion, state.enableDnsValidateRegion)
             .putStringList(KeyDnsHosts, state.dnsHosts)
             .putString(KeyTransparentProxyPort, state.transparentProxyPort)
             .putBoolean(KeyEnableRootBootScript, state.enableRootBootScript)
@@ -475,6 +505,7 @@ private const val KeyEnableDynamicLocalProxyPort = "enable_dynamic_local_proxy_p
 private const val KeyLocalProxyListenAllInterfaces = "local_proxy_listen_all_interfaces"
 private const val KeyLocalProxyUsername = "local_proxy_username"
 private const val KeyLocalProxyPassword = "local_proxy_password"
+private const val KeyEnableVpnPrivateAddressBypass = "enable_vpn_private_address_bypass"
 private const val KeyEnableVpnAppendHttpProxy = "enable_vpn_append_http_proxy"
 private const val KeyEnableVpnHevTun = "enable_vpn_hev_tun"
 private const val KeyEnableAutoConnect = "enable_auto_connect"
@@ -520,6 +551,16 @@ private const val KeyFakeDnsIpv4Pool = "fake_dns_ipv4_pool"
 private const val KeyProxyDns = "proxy_dns"
 private const val KeyDirectDns = "direct_dns"
 private const val KeyDirectDnsDomains = "direct_dns_domains"
+private const val KeyConnectionTestUrl = "connection_test_url"
+private const val KeyConnectionTestConcurrent = "connection_test_concurrent"
+private const val KeyObservatoryLeastPingInterval = "observatory_least_ping_interval"
+private const val KeyObservatoryLeastLoadInterval = "observatory_least_load_interval"
+private const val KeyObservatoryLeastLoadMethod = "observatory_least_load_method"
+private const val KeyObservatoryLeastLoadSampling = "observatory_least_load_sampling"
+private const val KeyObservatoryLeastLoadTimeout = "observatory_least_load_timeout"
+private const val KeyEnableDnsParallelQuery = "enable_dns_parallel_query"
+private const val KeyEnableDnsServeStale = "enable_dns_serve_stale"
+private const val KeyEnableDnsValidateRegion = "enable_dns_validate_region"
 private const val KeyEnableDirectDnsForProxyServerDomains = "enable_direct_dns_for_proxy_server_domains"
 private const val KeyDnsHosts = "dns_hosts"
 private const val KeyTransparentProxyPort = "transparent_proxy_port"

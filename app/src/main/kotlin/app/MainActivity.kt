@@ -27,6 +27,7 @@ import com.journeyapps.barcodescanner.ScanContract
 import app.navigation.Route
 import data.AndroidAppStateStore
 import data.AppSettingsPreferences
+import engine.root.runtime.ProxyErrorBus
 import engine.vpn.AndroidVpnPermissionRequester
 import features.boot.BootAutoConnect
 import features.qr.AndroidQrCodeScanRequester
@@ -36,6 +37,8 @@ import features.subscription.runtime.AndroidSubscriptionFetcher
 import features.subscription.toSubscriptionInstallConfigOrNull
 import features.subscription.usecase.SubscriptionInstallConfigUseCase
 import features.subscription.usecase.subscriptionInstallMessage
+import features.widget.ProxyWidgetContract
+import features.widget.ProxyWidgetErrorStore
 import kotlinx.coroutines.launch
 import system.AndroidDocumentLauncher
 import system.AndroidLauncherIcon
@@ -148,6 +151,7 @@ class MainActivity : ComponentActivity() {
             logFileCreatorLauncher.launch(fileName)
         }
         showAppContent()
+        handleWidgetErrorIntent(intent)
         requestStartupPermissions()
         lifecycleScope.launch {
             features.updater.AppUpdater.check(applicationContext)
@@ -214,6 +218,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleWidgetErrorIntent(intent)
         handleExternalIntent(intent)
         readAutoConnectRequest(intent)
         readUpdateNotificationRequest(intent)
@@ -263,6 +268,17 @@ class MainActivity : ComponentActivity() {
                 requestVpnPermission = vpnPermissionRequester::request,
             )
         }
+    }
+
+    /**
+     * The widget error badge opens the app with the last failure. [ProxyErrorBus] is in-memory,
+     * so the explanation persisted by the widget is loaded back into it and the regular technical
+     * details dialog takes over.
+     */
+    private fun handleWidgetErrorIntent(intent: Intent?) {
+        if (intent?.action != ProxyWidgetContract.ActionShowWidgetError) return
+        intent.action = null
+        ProxyWidgetErrorStore.load(applicationContext)?.let(ProxyErrorBus::publish)
     }
 
     private fun handleExternalIntent(intent: Intent?) {

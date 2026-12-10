@@ -24,7 +24,7 @@ import app.modes.ProxyAppListModeGlobal
 import app.modes.ProxyAppListModeWhitelist
 import androidx.core.app.NotificationCompat
 import features.boot.VpnResumeReceiver
-import engine.network.NetworkDefaults
+import features.quicksettings.QuickSettingsTileRefreshReceiver
 import engine.proxy.LocalProxyLoopbackAddress
 import engine.vpn.hevtun.HevTunRuntime
 import features.logs.AndroidAppLogger
@@ -299,7 +299,7 @@ class AsteriskVpnService : VpnService() {
                 .addAddress(config.ipv6Address, config.ipv6PrefixLength)
         }
 
-        builder.applyVpnRoutes(config)
+        builder.addVpnDefaultRoutes(config)
 
         if (config.enableLocalDns) {
             config.dnsServers.forEach { dnsServer ->
@@ -311,14 +311,6 @@ class AsteriskVpnService : VpnService() {
         builder.applyAppendHttpProxy(config)
 
         return builder.establish() ?: error(getString(R.string.error_vpn_tunnel_establish_failed))
-    }
-
-    private fun Builder.applyVpnRoutes(config: VpnServiceStartConfig): Builder {
-        addRoute(NetworkDefaults.IPV4_ANY_ADDRESS, 0)
-        if (config.enableIpv6 && config.ipv6Address != null) {
-            addRoute(NetworkDefaults.IPV6_ANY_ADDRESS, 0)
-        }
-        return this
     }
 
     private fun Builder.applyApplicationPolicy(config: VpnServiceStartConfig): Builder {
@@ -403,6 +395,7 @@ class AsteriskVpnService : VpnService() {
             AndroidAppLogger.warn(LogTag, "Failed to close VPN TUN file descriptor", error)
         }
         tunFileDescriptor = null
+        val wasRunning = running
         running = false
         runCatching {
             session?.close()
@@ -410,6 +403,7 @@ class AsteriskVpnService : VpnService() {
             AndroidAppLogger.warn(LogTag, "Failed to close the VPN session", error)
         }
         session = null
+        if (wasRunning) QuickSettingsTileRefreshReceiver.notifyVpnSessionEnded(this)
         if (removeForeground) stopForegroundNotification()
     }
 

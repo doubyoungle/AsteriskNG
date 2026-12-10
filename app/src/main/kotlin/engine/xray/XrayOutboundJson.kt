@@ -9,9 +9,9 @@ import utils.stringValue
 import app.AppState
 import app.effectiveFakeDnsEnabled
 import app.effectiveLocalDnsEnabled
-import engine.network.NetworkDefaults
 import features.proxy.server.model.Hysteria2
 import features.proxy.server.model.ProxyServerConstants
+import features.proxy.server.model.V2RayTransportXdrive
 import features.proxy.server.model.Wireguard
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -79,27 +79,37 @@ internal fun buildXrayBalancers(plans: List<XrayBalancerPlan>): List<JsonObject>
     }
 }
 
-internal fun buildXrayObservatory(selectors: List<String>, hasFailover: Boolean): JsonObject? {
-    if (selectors.isEmpty()) return null
+internal fun buildXrayObservatory(
+    appState: AppState,
+    selectors: List<String>,
+    hasFailover: Boolean,
+    requiredByBalancer: Boolean,
+): JsonObject? {
+    if (selectors.isEmpty()) {
+        // Xray requires an Observatory for balancer fallbacks even when there are no probe targets.
+        return if (requiredByBalancer) buildJsonObject {} else null
+    }
     return buildJsonObject {
         put("subjectSelector", selectors.distinct().toJsonStringArray())
-        put("probeURL", XrayObservatoryProbeUrl)
-        put("probeInterval", if (hasFailover) XrayFailoverProbeInterval else "3m")
+        put("probeURL", appState.connectionTestUrl)
+        put("probeInterval", if (hasFailover) XrayFailoverProbeInterval else appState.observatorySettings.leastPingInterval)
         put("enableConcurrency", true)
     }
 }
 
-internal fun buildXrayBurstObservatory(selectors: List<String>): JsonObject? {
+internal fun buildXrayBurstObservatory(appState: AppState, selectors: List<String>): JsonObject? {
     if (selectors.isEmpty()) return null
+    val settings = appState.observatorySettings.normalized()
     return buildJsonObject {
         put("subjectSelector", selectors.distinct().toJsonStringArray())
         put(
             "pingConfig",
             buildJsonObject {
-                put("destination", XrayObservatoryProbeUrl)
-                put("interval", "5m")
-                put("sampling", 2)
-                put("timeout", "30s")
+                put("destination", appState.connectionTestUrl)
+                put("interval", settings.leastLoadInterval)
+                put("httpMethod", settings.leastLoadMethod)
+                put("sampling", settings.leastLoadSampling)
+                put("timeout", settings.leastLoadTimeout)
             },
         )
     }
@@ -134,9 +144,10 @@ private fun buildProxyOutbound(appState: AppState, outboundServer: XrayProxyOutb
         }
     }
     // A MASQUE outbound relays flows through its own CONNECT-IP tunnel; Mux.Cool cannot ride on it.
+    val requiresMux = outbound.objectValue("streamSettings")?.stringValue("network") == V2RayTransportXdrive
     if (appState.enableMux && outbound.stringValue("protocol") != ProxyServerConstants.PROTOCOL_MASQUE) {
         outbound = outbound.updated {
-            put("mux", buildMuxConfig(appState))
+            put("mux", buildMuxConfig(appState, requiresMux))
         }
     }
     return outbound
@@ -233,18 +244,44 @@ private fun buildFragmentOutbound(appState: AppState): JsonObject {
     }
 }
 
-private fun buildMuxConfig(appState: AppState): JsonObject {
+private fun buildMuxConfig(appState: AppState, requiresMux: Boolean): JsonObject {
+    val concurrency = appState.muxConcurrency.toXrayMuxConcurrency()
+    val xudpConcurrency = appState.muxXudpConcurrency.toMuxXudpConcurrency()
+    val udp443Mode = appState.muxXudpProxyUdp443.toMuxUdp443Mode()
     return buildJsonObject {
         put("enabled", true)
-        put("concurrency", appState.muxConcurrency.toXrayMuxConcurrency())
-        put("xudpConcurrency", appState.muxXudpConcurrency.toMuxXudpConcurrency())
-        put("xudpProxyUDP443", appState.muxXudpProxyUdp443.toMuxUdp443Mode())
+        put("concurrency", if (requiresMux && concurrency < 0) DefaultMuxConcurrency.toInt() else concurrency)
+        put("xudpConcurrency", if (requiresMux && xudpConcurrency < 0) DefaultMuxXudpConcurrency.toInt() else xudpConcurrency)
+        put("xudpProxyUDP443", if (requiresMux && udp443Mode == "skip") "reject" else udp443Mode)
     }
 }
 
 private fun JsonObject.withDialerProxyTag(tag: String): JsonObject {
-    return withSockopt {
+    val outbound = withSockopt {
         put("dialerProxy", tag)
+    }
+    val stream = outbound.objectValue("streamSettings") ?: return outbound
+    val xhttp = stream.objectValue("xhttpSettings") ?: return outbound
+    // Xray builds the separate XHTTP download stream from extra when it is present.
+    val extra = xhttp.objectValue("extra")
+    val options = extra ?: xhttp
+    val downloadKey = options.keys.lastOrNull { it.equals("downloadSettings", ignoreCase = true) }
+        ?: return outbound
+    val download = options.objectValue(downloadKey) ?: return outbound
+    val sockoptKey = download.keys.lastOrNull { it.equals("sockopt", ignoreCase = true) } ?: "sockopt"
+    val sockopt = download.objectValue(sockoptKey) ?: buildJsonObject {}
+    val updatedDownload = download.updated {
+        put(sockoptKey, buildJsonObject {
+            sockopt.forEach { (name, value) ->
+                if (!name.equals("dialerProxy", ignoreCase = true)) put(name, value)
+            }
+            put("dialerProxy", tag)
+        })
+    }
+    val updatedOptions = options.updated { put(downloadKey, updatedDownload) }
+    val updatedXhttp = if (extra == null) updatedOptions else xhttp.updated { put("extra", updatedOptions) }
+    return outbound.updated {
+        put("streamSettings", stream.updated { put("xhttpSettings", updatedXhttp) })
     }
 }
 
@@ -288,5 +325,4 @@ private fun Int.toMuxUdp443Mode(): String {
     return MuxUdp443Values.getOrElse(this) { MuxUdp443Values.first() }
 }
 
-private const val XrayObservatoryProbeUrl = NetworkDefaults.CONNECTIVITY_CHECK_URL
 private const val XrayFailoverProbeInterval = "10s"

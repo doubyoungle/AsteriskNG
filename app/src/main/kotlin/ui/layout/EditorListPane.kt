@@ -6,12 +6,16 @@ package ui.layout
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -36,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.anim.folmeSpring
@@ -45,29 +50,68 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 internal data class EditorListItem(val id: Int, val title: String)
 
 @Composable
+internal fun InlineEditorLayout(
+    expanded: Boolean,
+    editorWeight: Float,
+    list: @Composable BoxScope.() -> Unit,
+    editor: @Composable (Modifier) -> Unit,
+) {
+    val widthMotion = remember { folmeSpring<Dp>(damping = 0.95f, response = 0.4f) }
+    val pageWidth by animateDpAsState(
+        targetValue = if (expanded) 1180.dp else 920.dp,
+        animationSpec = widthMotion,
+        label = "inlineEditorPageWidth",
+    )
+    BoxWithConstraints(Modifier.pageReadableWidth(pageWidth).fillMaxSize()) {
+        val editorWidth = maxWidth * (editorWeight / (1f + editorWeight))
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight(), content = list)
+            editor(Modifier.width(editorWidth))
+        }
+    }
+}
+
+@Composable
+internal fun InlineEditorPane(
+    show: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val sizeMotion = remember { folmeSpring<IntSize>(damping = 0.95f, response = 0.4f) }
+    val fadeMotion = remember { folmeSpring<Float>(damping = 0.95f, response = 0.4f) }
+    AnimatedVisibility(
+        visible = show,
+        enter = expandHorizontally(sizeMotion, expandFrom = Alignment.End) + fadeIn(fadeMotion),
+        exit = shrinkHorizontally(sizeMotion, shrinkTowards = Alignment.End) + fadeOut(fadeMotion),
+        label = "inlineEditorPane",
+    ) {
+        Box(modifier) { content() }
+    }
+}
+
+@Composable
 internal fun EditorListPane(
     title: String,
     entries: List<EditorListItem>,
     selectedId: Int?,
     padding: PaddingValues,
     show: Boolean = true,
+    animateFocusLayout: Boolean = false,
     onSelect: ((Int) -> Unit)? = null,
     selectionEnabled: Boolean = true,
     content: @Composable () -> Unit,
 ) {
     val visible = show && entries.isNotEmpty() && LocalAdaptiveWindow.current.showTwoColumns
-    val sizeMotion = remember { folmeSpring<IntSize>(damping = 0.95f, response = 0.4f) }
+    val sizeMotion = if (animateFocusLayout) codeEditorFocusSize() else remember { folmeSpring<IntSize>(damping = 0.95f, response = 0.4f) }
     val fadeMotion = remember { folmeSpring<Float>(damping = 0.95f, response = 0.4f) }
+    val sidebarFade = if (animateFocusLayout) codeEditorFocusFade() else fadeMotion
     val colors = MiuixTheme.colorScheme
     val shape = RoundedCornerShape(16.dp)
-    Row(
-        modifier = if (visible) Modifier.pageReadableWidth(maxWidth = 1080.dp).fillMaxHeight()
-        else Modifier.fillMaxSize(),
-    ) {
+    CodeEditorPaneLayout(sidebarVisible = visible, animateFocusLayout = animateFocusLayout) {
         AnimatedVisibility(
             visible = visible,
-            enter = expandHorizontally(sizeMotion, expandFrom = Alignment.Start) + fadeIn(fadeMotion),
-            exit = shrinkHorizontally(sizeMotion, shrinkTowards = Alignment.Start) + fadeOut(fadeMotion),
+            enter = expandHorizontally(sizeMotion, expandFrom = Alignment.Start) + fadeIn(sidebarFade),
+            exit = shrinkHorizontally(sizeMotion, shrinkTowards = Alignment.Start) + fadeOut(sidebarFade),
         ) {
             LazyColumn(
                 modifier = Modifier

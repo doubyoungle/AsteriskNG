@@ -5,6 +5,7 @@ package data.backup
 
 import features.subscription.legacySubscriptionRequestHeaders
 import app.withCompatibleProxyAppListMode
+import app.withNormalizedConnectionTestSettings
 import app.AppState
 import features.settings.servicecontrol.ServiceControlSchedule
 import features.settings.servicecontrol.ServiceControlKeyguard
@@ -71,6 +72,7 @@ private fun AppState.toBackupSettings(): AppBackupSettings {
         localProxyListenAllInterfaces = localProxyListenAllInterfaces,
         localProxyUsername = localProxyUsername,
         localProxyPassword = localProxyPassword,
+        enableVpnPrivateAddressBypass = enableVpnPrivateAddressBypass,
         enableVpnAppendHttpProxy = enableVpnAppendHttpProxy,
         enableVpnHevTun = enableVpnHevTun,
         enableAutoConnect = enableAutoConnect,
@@ -104,6 +106,9 @@ private fun AppState.toBackupSettings(): AppBackupSettings {
         fragmentPackets = fragmentPackets,
         fragmentLength = fragmentLength,
         fragmentInterval = fragmentInterval,
+        connectionTestUrl = connectionTestUrl,
+        connectionTestConcurrent = connectionTestConcurrent,
+        observatorySettings = observatorySettings,
         enableTrafficStatsNotification = enableTrafficStatsNotification,
         enableBroadcastControl = enableBroadcastControl,
         enableIpv6 = enableIpv6,
@@ -114,6 +119,9 @@ private fun AppState.toBackupSettings(): AppBackupSettings {
         directDns = directDns,
         directDnsDomains = directDnsDomains,
         enableDirectDnsForProxyServerDomains = enableDirectDnsForProxyServerDomains,
+        enableDnsParallelQuery = enableDnsParallelQuery,
+        enableDnsServeStale = enableDnsServeStale,
+        enableDnsValidateRegion = enableDnsValidateRegion,
         dnsHosts = dnsHosts,
         transparentProxyPort = transparentProxyPort,
         enableRootEbpfRules = enableRootEbpfRules,
@@ -197,6 +205,9 @@ private fun SubscriptionGroupState.toBackup(): AppBackupSubscriptionGroup {
         requestHeaders = requestHeaders,
         ageSecretKey = ageSecretKey,
         updateViaProxy = updateViaProxy,
+        detour = detour,
+        landing = landing,
+        aliasFilter = aliasFilter,
         enabled = enabled,
         builtIn = builtIn,
         lastUpdatedAtMillis = lastUpdatedAtMillis,
@@ -251,6 +262,7 @@ private fun AppBackupData.toAppState(): AppState {
             fallbackGroupId = fallbackGroupId,
         )
     }
+    val restoredProxyServerIds = restoredProxyServers.mapTo(mutableSetOf(), ProxyServerState::id)
     val restoredSelectedProxyServerId = settings.selectedProxyServerId
         .takeIf { serverId -> restoredProxyServers.any { server -> server.id == serverId } }
         ?: restoredProxyServers.firstOrNull()?.id
@@ -265,7 +277,12 @@ private fun AppBackupData.toAppState(): AppState {
         hideRecentTasks = settings.hideRecentTasks,
         allowScreenshots = settings.allowScreenshots,
         hideLauncherIcon = settings.hideLauncherIcon,
-        subscriptionGroups = restoredSubscriptionGroups,
+        subscriptionGroups = restoredSubscriptionGroups.map { group ->
+            group.copy(
+                detour = group.detour?.takeIf(restoredProxyServerIds::contains),
+                landing = group.landing?.takeIf(restoredProxyServerIds::contains),
+            )
+        },
         nextSubscriptionGroupId = nextId(
             defaultValue = defaults.nextSubscriptionGroupId,
             ids = restoredSubscriptionGroups.map { group -> group.id },
@@ -281,6 +298,7 @@ private fun AppBackupData.toAppState(): AppState {
         localProxyListenAllInterfaces = settings.localProxyListenAllInterfaces,
         localProxyUsername = settings.localProxyUsername,
         localProxyPassword = settings.localProxyPassword,
+        enableVpnPrivateAddressBypass = settings.enableVpnPrivateAddressBypass,
         enableVpnAppendHttpProxy = settings.enableVpnAppendHttpProxy,
         enableVpnHevTun = settings.enableVpnHevTun,
         enableAutoConnect = settings.enableAutoConnect,
@@ -291,7 +309,7 @@ private fun AppBackupData.toAppState(): AppState {
         proxyServers = restoredProxyServers,
         nextProxyServerId = nextId(
             defaultValue = defaults.nextProxyServerId,
-            ids = restoredProxyServers.map { server -> server.id },
+            ids = restoredProxyServerIds,
         ),
         selectedProxyServerId = restoredSelectedProxyServerId,
         proxyServerListLayout = settings.proxyServerListLayout,
@@ -329,6 +347,9 @@ private fun AppBackupData.toAppState(): AppState {
         fragmentPackets = settings.fragmentPackets,
         fragmentLength = settings.fragmentLength,
         fragmentInterval = settings.fragmentInterval,
+        connectionTestUrl = settings.connectionTestUrl,
+        connectionTestConcurrent = settings.connectionTestConcurrent,
+        observatorySettings = settings.observatorySettings.normalized(),
         enableTrafficStatsNotification = settings.enableTrafficStatsNotification,
         enableBroadcastControl = settings.enableBroadcastControl,
         enableIpv6 = settings.enableIpv6,
@@ -339,6 +360,9 @@ private fun AppBackupData.toAppState(): AppState {
         directDns = settings.directDns,
         directDnsDomains = settings.directDnsDomains,
         enableDirectDnsForProxyServerDomains = settings.enableDirectDnsForProxyServerDomains,
+        enableDnsParallelQuery = settings.enableDnsParallelQuery,
+        enableDnsServeStale = settings.enableDnsServeStale,
+        enableDnsValidateRegion = settings.enableDnsValidateRegion,
         dnsHosts = settings.dnsHosts,
         transparentProxyPort = settings.transparentProxyPort,
         enableRootBootScript = false,
@@ -353,7 +377,7 @@ private fun AppBackupData.toAppState(): AppState {
         privateAddressCidrs = settings.privateAddressCidrs,
         proxyAppListMode = settings.proxyAppListMode,
         proxyAppListSelectedApps = proxyAppListSelectedApps,
-    ).withCompatibleProxyAppListMode()
+    ).withCompatibleProxyAppListMode().withNormalizedConnectionTestSettings()
 }
 
 private fun AppBackupSubscriptionGroup.toState(): SubscriptionGroupState {
@@ -366,6 +390,9 @@ private fun AppBackupSubscriptionGroup.toState(): SubscriptionGroupState {
         requestHeaders = requestHeaders ?: legacySubscriptionRequestHeaders(hwid),
         ageSecretKey = ageSecretKey,
         updateViaProxy = updateViaProxy,
+        detour = detour,
+        landing = landing,
+        aliasFilter = aliasFilter,
         enabled = enabled,
         builtIn = builtIn,
         lastUpdatedAtMillis = lastUpdatedAtMillis,
@@ -424,6 +451,6 @@ private fun AppState.restoreWarnings(): List<AppBackupWarning> {
     }
 }
 
-private fun nextId(defaultValue: Int, ids: List<Int>): Int {
+private fun nextId(defaultValue: Int, ids: Iterable<Int>): Int {
     return maxOf(defaultValue, (ids.maxOrNull() ?: 0) + 1)
 }

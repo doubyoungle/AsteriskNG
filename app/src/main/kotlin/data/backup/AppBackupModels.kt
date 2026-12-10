@@ -4,6 +4,7 @@
 package data.backup
 
 import app.AppState
+import engine.xray.XrayObservatorySettings
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
@@ -50,6 +51,7 @@ internal data class AppBackupSettings(
     val localProxyListenAllInterfaces: Boolean = BackupDefaults.localProxyListenAllInterfaces,
     val localProxyUsername: String = BackupDefaults.localProxyUsername,
     val localProxyPassword: String = BackupDefaults.localProxyPassword,
+    val enableVpnPrivateAddressBypass: Boolean = BackupDefaults.enableVpnPrivateAddressBypass,
     val enableVpnAppendHttpProxy: Boolean = BackupDefaults.enableVpnAppendHttpProxy,
     val enableVpnHevTun: Boolean = BackupDefaults.enableVpnHevTun,
     val enableAutoConnect: Boolean = BackupDefaults.enableAutoConnect,
@@ -83,6 +85,9 @@ internal data class AppBackupSettings(
     val fragmentPackets: String = BackupDefaults.fragmentPackets,
     val fragmentLength: String = BackupDefaults.fragmentLength,
     val fragmentInterval: String = BackupDefaults.fragmentInterval,
+    val connectionTestUrl: String = BackupDefaults.connectionTestUrl,
+    val connectionTestConcurrent: Int = BackupDefaults.connectionTestConcurrent,
+    val observatorySettings: XrayObservatorySettings = BackupDefaults.observatorySettings,
     val enableTrafficStatsNotification: Boolean = BackupDefaults.enableTrafficStatsNotification,
     val enableBroadcastControl: Boolean = BackupDefaults.enableBroadcastControl,
     val enableIpv6: Boolean = BackupDefaults.enableIpv6,
@@ -93,6 +98,9 @@ internal data class AppBackupSettings(
     val directDns: List<String> = BackupDefaults.directDns,
     val directDnsDomains: List<String> = BackupDefaults.directDnsDomains,
     val enableDirectDnsForProxyServerDomains: Boolean = BackupDefaults.enableDirectDnsForProxyServerDomains,
+    val enableDnsParallelQuery: Boolean = BackupDefaults.enableDnsParallelQuery,
+    val enableDnsServeStale: Boolean = BackupDefaults.enableDnsServeStale,
+    val enableDnsValidateRegion: Boolean = BackupDefaults.enableDnsValidateRegion,
     val dnsHosts: List<String> = BackupDefaults.dnsHosts,
     val transparentProxyPort: String = BackupDefaults.transparentProxyPort,
     val enableRootEbpfRules: Boolean = BackupDefaults.enableRootEbpfRules,
@@ -150,6 +158,7 @@ internal data class AppBackupSubscriptionGroup(
     val id: Int = 0,
     val name: String = "",
     val url: String = "",
+    val aliasFilter: String = "",
     val userAgent: String = "",
     val updateInterval: String = "",
     @EncodeDefault(EncodeDefault.Mode.NEVER)
@@ -157,6 +166,8 @@ internal data class AppBackupSubscriptionGroup(
     val requestHeaders: Map<String, String>? = null,
     val ageSecretKey: String = "",
     val updateViaProxy: Boolean = false,
+    val detour: Int? = null,
+    val landing: Int? = null,
     val enabled: Boolean = true,
     val builtIn: Boolean = false,
     val lastUpdatedAtMillis: Long = 0L,

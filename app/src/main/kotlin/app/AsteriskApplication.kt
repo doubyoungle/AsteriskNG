@@ -28,18 +28,23 @@ import engine.proxy.LocalProxyRuntime
 import engine.vpn.AsteriskVpnService
 import engine.vpn.VpnSession
 import app.effects.synchronizeProxyStatus
+import app.effects.synchronizeRootBootScript
 import app.effects.RunningConfigurationApplier
 import engine.proxy.ProxyServiceResult
 import engine.proxy.ProxyServiceUseCase
+import engine.xray.hasChangedSubscriptionProxyChainPlan
 import features.logs.AndroidAppLogger
+import features.proxy.toggle.proxyToggleState
 import features.proxy.server.model.isCompositeProxyServer
 import features.resources.ResourceFileUpdateResult
 import features.resources.isBusy
+import features.settings.usecase.RootBootScriptUseCase
 import ui.feedback.AndroidToastTipNotifier
 import system.AndroidRootShellGateway
 import features.subscription.runtime.AndroidSubscriptionFetcher
 import features.subscription.runtime.AndroidSubscriptionScheduleGateway
 import features.subscription.runtime.SubscriptionScheduler
+import features.widget.ProxyWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -69,6 +74,13 @@ class AsteriskApplication : Application(), SingletonImageLoader.Factory {
         AndroidProxyEngine(
             context = applicationContext,
             rootAccess = AndroidRootShellGateway(),
+        )
+    }
+    internal val rootBootScriptUseCase: RootBootScriptUseCase by lazy {
+        RootBootScriptUseCase(
+            context = applicationContext,
+            rootAccess = AndroidRootShellGateway(),
+            lifecycleLock = proxyEngine,
         )
     }
     internal val subscriptionFetcher: AndroidSubscriptionFetcher by lazy {
@@ -143,14 +155,16 @@ class AsteriskApplication : Application(), SingletonImageLoader.Factory {
         }
     }
 
-    /** An explicit restart of a core that is still running; a stopped core is left alone. */
+    /** Apply changes to a running core, or stop it when the subscription leaves no nodes. */
     private suspend fun applyConfigurationToRunningCore() {
         val state = stateStore.state.value
-        val server = state.proxyServers.firstOrNull { it.id == state.selectedProxyServerId } ?: return
+        val server = state.proxyServers.firstOrNull { it.id == state.selectedProxyServerId }
+        if (server == null && state.proxyServers.isNotEmpty()) return
         val running = runCatching { proxyEngine.status(state.runMode, state).running }.getOrNull()
         if (running != true) return
         val useCase = ProxyServiceUseCase(proxyEngine)
-        when (val result = useCase.applyConfiguration(state, server)) {
+        val result = if (server == null) useCase.stop(state.runMode) else useCase.applyConfiguration(state, server)
+        when (result) {
             is ProxyServiceResult.Success -> {
                 AndroidAppLogger.info(RunningConfigurationLogTag, "Applied updated configuration")
                 stateStore.update { current ->
@@ -175,6 +189,19 @@ class AsteriskApplication : Application(), SingletonImageLoader.Factory {
     }
 
     /**
+     * Keeps the launcher toggle in line with the state the rest of the app sees. The widget
+     * itself reads the live status; this only decides when that status may have changed.
+     */
+    private fun observeProxyWidgetState() {
+        appScope.launch {
+            stateStore.state
+                .map { state -> state.proxyToggleState() }
+                .distinctUntilChanged()
+                .collect { ProxyWidgetUpdater.refresh(applicationContext) }
+        }
+    }
+
+    /**
      * Brings the app state in line when a tunnel ends in the service process, whether it was
      * stopped, revoked or its process died. The session watch reports the end, so this costs
      * nothing while the tunnel runs; a tunnel that is up when this process starts is watched
@@ -185,6 +212,7 @@ class AsteriskApplication : Application(), SingletonImageLoader.Factory {
             VpnSession.ended.collect {
                 // Only the VPN mode is resynchronized: other modes are probed through ROOT.
                 if (stateStore.state.value.runMode != RunModeVpnService) return@collect
+                ProxyWidgetUpdater.refresh(applicationContext)
                 synchronizeProxyStatus(
                     currentState = { stateStore.state.value },
                     readStatus = { snapshot ->
@@ -211,6 +239,7 @@ class AsteriskApplication : Application(), SingletonImageLoader.Factory {
         // HTTP fetches here go through the tunnel's local proxy, which the service publishes.
         LocalProxyRuntime.attachExternalSource { VpnSession.runningLocalProxyOptions(applicationContext) }
         synchronizeOnVpnSessionEnd()
+        observeProxyWidgetState()
         applySubscriptionUpdates()
         appScope.launch {
             resourceFileUpdateCoordinator.results.collect { result ->
@@ -229,6 +258,9 @@ class AsteriskApplication : Application(), SingletonImageLoader.Factory {
         AndroidCoreLogRepository.initialize(applicationContext)
         AndroidAccessLogRepository.initialize(applicationContext)
         AndroidAsteriskdLogRepository.initialize(applicationContext)
+        appScope.launch {
+            synchronizeRootBootScript(applicationContext, stateStore) { state -> rootBootScriptUseCase.refresh(state) }
+        }
         appScope.launch {
             stateStore.state
                 .map { state ->
@@ -287,7 +319,8 @@ private fun AppState.isSubscriptionCommitChangingRuntimeFrom(previous: AppState)
     val priorSelected = previous.proxyServers.firstOrNull { server -> server.id == selectedProxyServerId }
     if (selected != priorSelected) return true
     // Chains and strategy groups resolve their members from the whole server list.
-    return selected?.server?.isCompositeProxyServer() == true && proxyServers != previous.proxyServers
+    if (selected?.server?.isCompositeProxyServer() == true && proxyServers != previous.proxyServers) return true
+    return selected != null && hasChangedSubscriptionProxyChainPlan(previous, selected)
 }
 
 private const val RunningConfigurationLogTag = "RunningConfiguration"

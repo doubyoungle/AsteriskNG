@@ -118,8 +118,13 @@ private fun buildGeneratedXrayConfig(
         ),
         routing = buildXrayRouting(routingPlan),
         fakeDns = dnsPlan.fakeDns,
-        observatory = buildXrayObservatory(outboundPlan.observatorySelectors, outboundPlan.hasFailover),
-        burstObservatory = buildXrayBurstObservatory(outboundPlan.burstObservatorySelectors),
+        observatory = buildXrayObservatory(
+            appState = request.appState,
+            selectors = outboundPlan.observatorySelectors,
+            hasFailover = outboundPlan.hasFailover,
+            requiredByBalancer = outboundPlan.balancers.isNotEmpty() && outboundPlan.burstObservatorySelectors.isEmpty(),
+        ),
+        burstObservatory = buildXrayBurstObservatory(request.appState, outboundPlan.burstObservatorySelectors),
         statsApiConfig = request.statsApiConfig,
     )
 }

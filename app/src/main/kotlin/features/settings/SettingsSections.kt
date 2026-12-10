@@ -180,15 +180,13 @@ private fun HideLauncherIconPreference(
 internal fun SettingsCoreSection(
     enableSniffing: Boolean,
     enableSniffingRouteOnly: Boolean,
-    muxSettingsSummary: String,
-    fragmentSettingsSummary: String,
     coreLogLevel: Int,
     enableAccessLog: Boolean,
     onOpenDnsSettings: () -> Unit,
     onEnableSniffingChange: (Boolean) -> Unit,
     onEnableSniffingRouteOnlyChange: (Boolean) -> Unit,
-    onOpenMuxSettings: () -> Unit,
-    onOpenFragmentSettings: () -> Unit,
+    onOpenTransportSettings: () -> Unit,
+    onOpenProbeSettings: () -> Unit,
     onCoreLogLevelChange: (Int) -> Unit,
     onEnableAccessLogChange: (Boolean) -> Unit,
 ) {
@@ -218,14 +216,14 @@ internal fun SettingsCoreSection(
             )
         }
         ArrowPreference(
-            title = stringResource(R.string.settings_mux),
-            summary = muxSettingsSummary,
-            onClick = onOpenMuxSettings,
+            title = stringResource(R.string.settings_transport),
+            summary = stringResource(R.string.settings_transport_summary),
+            onClick = onOpenTransportSettings,
         )
         ArrowPreference(
-            title = stringResource(R.string.settings_fragment),
-            summary = fragmentSettingsSummary,
-            onClick = onOpenFragmentSettings,
+            title = stringResource(R.string.settings_probe),
+            summary = stringResource(R.string.settings_probe_summary),
+            onClick = onOpenProbeSettings,
         )
         OverlayDropdownPreference(
             title = stringResource(R.string.settings_log_level),
@@ -293,6 +291,7 @@ internal fun SettingsProxyModeSections(
     runMode: Int,
     localProxySettingsSummary: String,
     enableTrafficStatsNotification: Boolean,
+    enableVpnPrivateAddressBypass: Boolean,
     enableVpnAppendHttpProxy: Boolean,
     enableVpnHevTun: Boolean,
     enableAutoConnect: Boolean,
@@ -307,6 +306,7 @@ internal fun SettingsProxyModeSections(
     privateAddressCidrsSummary: String,
     onOpenLocalProxySettings: () -> Unit,
     onEnableTrafficStatsNotificationChange: (Boolean) -> Unit,
+    onEnableVpnPrivateAddressBypassChange: (Boolean) -> Unit,
     onEnableVpnAppendHttpProxyChange: (Boolean) -> Unit,
     onEnableVpnHevTunChange: (Boolean) -> Unit,
     onEnableAutoConnectChange: (Boolean) -> Unit,
@@ -344,6 +344,12 @@ internal fun SettingsProxyModeSections(
                     summary = stringResource(R.string.settings_traffic_stats_notification_summary),
                     checked = enableTrafficStatsNotification,
                     onCheckedChange = onEnableTrafficStatsNotificationChange,
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_vpn_bypass_private_addresses),
+                    summary = stringResource(R.string.settings_vpn_bypass_private_addresses_summary),
+                    checked = enableVpnPrivateAddressBypass,
+                    onCheckedChange = onEnableVpnPrivateAddressBypassChange,
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     SwitchPreference(

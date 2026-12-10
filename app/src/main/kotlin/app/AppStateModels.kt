@@ -38,6 +38,9 @@ data class SubscriptionGroupState(
     val requestHeaders: Map<String, String>? = null,
     val ageSecretKey: String = "",
     val updateViaProxy: Boolean = false,
+    val detour: Int? = null,
+    val landing: Int? = null,
+    val aliasFilter: String = "",
     val enabled: Boolean,
     val builtIn: Boolean = false,
     val lastUpdatedAtMillis: Long = 0L,
@@ -57,6 +60,14 @@ internal fun ProxyServerState.displayTitle(): String {
 
 fun ProxyServerState.proxyServerOutboundTag(): String {
     return id.toString()
+}
+
+fun AppState.activeProxyServerName(): String? {
+    return proxyServers.firstOrNull { server -> server.id == selectedProxyServerId }
+        ?.server
+        ?.getInfo()
+        ?.remarks
+        ?.takeIf(String::isNotBlank)
 }
 
 enum class ResourceFileKind(
