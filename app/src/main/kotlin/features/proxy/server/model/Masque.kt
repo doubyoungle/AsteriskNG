@@ -3,7 +3,6 @@
 
 package features.proxy.server.model
 
-import utils.putIfNotBlank
 import engine.network.isIpv4Address
 import engine.network.isIpv6Address
 import io.ktor.http.URLBuilder
@@ -18,7 +17,10 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import utils.encodeBase64
+import utils.proxyUrlHost
 import utils.proxyUrlRemarks
+import utils.putIfNotBlank
+import utils.setProxyUrlHost
 import utils.toCsvValues
 
 /**
@@ -66,7 +68,7 @@ data class Masque(
                 }
             },
             streamSettings = buildJsonObject {
-                put("network", ProxyServerConstants.PROTOCOL_MASQUE)
+                put("method", ProxyServerConstants.PROTOCOL_MASQUE)
                 putJsonObject("masqueSettings") {
                     putIfNotBlank("host", host)
                     putIfNotBlank("path", path)
@@ -190,6 +192,7 @@ data class Masque(
 
     override fun validateBasic(): List<ProxyServerValidationIssue> = buildList {
         validateCommonServerFields(remarks, server, port)
+        validateOptionalFingerprint(fingerprint)
         if (isWarp()) {
             validateRequired(warpPrivateKey, "WARP PrivateKey")
             validateRequired(warpPublicKey, "WARP PublicKey")
@@ -207,7 +210,6 @@ data class Masque(
         }
         validateOptionalPath(path, "path")
         validateAllowed(alpn, "ALPN", MasqueAlpnOptions.toSet() - "", allowBlank = true)
-        validateOptionalFingerprint(fingerprint)
         validateOptionalSha256(pinSHA256, "certificate fingerprint")
         if (!remoteDNS.toCsvValues().all(::isStrictRemoteDnsAddress)) {
             addIssue(ProxyServerValidationError.MasqueRemoteDnsInvalid)

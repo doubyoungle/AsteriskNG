@@ -15,19 +15,22 @@ import androidx.compose.foundation.text.input.KeyboardActionHandler
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Modifier
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.R
 import features.proxy.server.display.strategyGroupLabels
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.StrategyGroup
-import androidx.compose.ui.res.stringResource
+import features.proxy.server.model.XrayTlsFingerprints
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.SmallTitle
@@ -38,12 +41,6 @@ import top.yukonga.miuix.kmp.icon.extended.Delete
 import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
 import ui.components.AsteriskNoWrapTextField
 import ui.text.formatTemplate
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-
-internal fun CharSequence.isDigitsOnly(): Boolean {
-    return isEmpty() || all { char -> char.isDigit() }
-}
 
 internal data class ProxyServerEditorGroupOption(
     val id: Int?,
@@ -178,6 +175,58 @@ internal fun LazyListScope.chainProxyServer(
     }
 }
 
+// Draft values are plain properties. Return the observable selection for dependent fields.
+@Composable
+internal fun proxyEditorSelectField(
+    title: String,
+    options: List<String>,
+    value: String,
+    defaultLabel: String = "",
+    onValueChange: (String) -> Unit,
+): String {
+    var selected by remember(value) { mutableStateOf(value) }
+    val values = if (selected in options) options else listOf(selected) + options
+    OverlayDropdownPreference(
+        title = title,
+        items = if (defaultLabel.isEmpty()) values else values.map { it.ifEmpty { defaultLabel } },
+        selectedIndex = values.indexOf(selected),
+        modifier = Modifier.padding(horizontal = 12.dp).padding(bottom = 12.dp),
+        onSelectedIndexChange = { index ->
+            val next = values[index]
+            if (next != selected) {
+                selected = next
+                onValueChange(next)
+            }
+        },
+    )
+    return selected
+}
+
+private val FingerprintOptions = listOf("") + XrayTlsFingerprints
+
+@Composable
+internal fun ProxyEditorFingerprintField(
+    value: String?,
+    onValueChange: (String) -> Unit,
+) {
+    proxyEditorSelectField(
+        title = stringResource(R.string.proxy_editor_tls_fingerprint),
+        options = FingerprintOptions,
+        value = value.orEmpty().lowercase(),
+        onValueChange = onValueChange,
+    )
+}
+
+@Composable
+internal fun ProxyEditorHeadersField(headers: String?, onValueChange: (String) -> Unit) {
+    ProxyEditorTextField(
+        label = stringResource(R.string.proxy_editor_http_headers),
+        initialText = headers.orEmpty(),
+        multiLine = true,
+        onValueChange = onValueChange,
+    )
+}
+
 /** A single editor field: reports each edit, optionally digits-only or multi-line, and closes the keyboard on Done. */
 @Composable
 internal fun ProxyEditorTextField(
@@ -193,7 +242,7 @@ internal fun ProxyEditorTextField(
     val keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done)
     val onKeyboardAction = KeyboardActionHandler { focusManager.clearFocus() }
     val inputTransformation = InputTransformation {
-        if (digitsOnly && !asCharSequence().isDigitsOnly()) {
+        if (digitsOnly && asCharSequence().any { !it.isDigit() }) {
             revertAllChanges()
             return@InputTransformation
         }

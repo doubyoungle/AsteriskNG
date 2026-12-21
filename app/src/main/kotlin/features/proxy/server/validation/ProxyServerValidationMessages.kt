@@ -21,12 +21,12 @@ internal fun rememberProxyServerValidationMessageResolver(): (ProxyServerValidat
             "server port" to stringResource(R.string.proxy_editor_port),
             "user ID" to stringResource(R.string.proxy_editor_user_id),
             "password" to stringResource(R.string.proxy_editor_password),
+            "obfs password" to stringResource(R.string.proxy_editor_obfs_password),
             "transport protocol" to stringResource(R.string.proxy_editor_transport_type),
             "transport security" to stringResource(R.string.proxy_editor_security),
             "header type" to stringResource(R.string.proxy_editor_header_type),
             "gRPC mode" to stringResource(R.string.proxy_editor_grpc_mode),
             "XHTTP mode" to stringResource(R.string.proxy_editor_xhttp_mode),
-            "TLS fingerprint" to stringResource(R.string.proxy_editor_tls_fingerprint),
             "FinalMask" to "FinalMask",
             "XHTTP Extra" to "XHTTP Extra",
             "encryption method" to stringResource(R.string.proxy_editor_encryption),
@@ -42,7 +42,6 @@ internal fun rememberProxyServerValidationMessageResolver(): (ProxyServerValidat
         valueOutOfRange = stringResource(R.string.proxy_validation_value_out_of_range),
         unsupportedValue = stringResource(R.string.proxy_validation_unsupported_value),
         usernameRequiredForPassword = stringResource(R.string.proxy_validation_username_required_for_password),
-        passwordRequiredForUsername = stringResource(R.string.proxy_validation_password_required_for_username),
         realityTransportUnsupported = stringResource(R.string.proxy_validation_reality_transport_unsupported),
         realityShortIdInvalid = stringResource(R.string.proxy_validation_reality_short_id_invalid),
         realityMldsa65VerifyInvalid = stringResource(R.string.proxy_validation_reality_mldsa65_verify_invalid),
@@ -61,6 +60,7 @@ internal fun rememberProxyServerValidationMessageResolver(): (ProxyServerValidat
         invalidBandwidthFormat = stringResource(R.string.proxy_validation_invalid_bandwidth_format),
         sha256Invalid = stringResource(R.string.proxy_validation_sha256_invalid),
         jsonObjectRequired = stringResource(R.string.proxy_validation_json_object_required),
+        invalidTransportHeaders = stringResource(R.string.proxy_validation_invalid_transport_headers),
         realityPublicKeyInvalid = stringResource(R.string.proxy_validation_reality_public_key_invalid),
         xrayUserIdInvalid = stringResource(R.string.proxy_validation_xray_user_id_invalid),
         invalidVlessEncryption = stringResource(R.string.proxy_validation_invalid_vless_encryption),
@@ -73,7 +73,8 @@ internal fun rememberProxyServerValidationMessageResolver(): (ProxyServerValidat
         pathMustStartWithSlash = stringResource(R.string.proxy_validation_path_must_start_with_slash),
         unsupportedAlpn = stringResource(R.string.proxy_validation_unsupported_alpn),
         chainProxyMemberCountInvalid = stringResource(R.string.proxy_validation_chain_proxy_member_count_invalid),
-        hysteriaObfsTypeRequired = stringResource(R.string.proxy_validation_hysteria_obfs_type_required),
+        hysteriaGeckoPacketSizeInvalid = stringResource(R.string.proxy_validation_hysteria_gecko_packet_size_invalid),
+        hysteriaObfsPasswordTooShort = stringResource(R.string.proxy_validation_hysteria_obfs_password_too_short),
         hysteriaObfsUnsupported = stringResource(R.string.proxy_validation_hysteria_obfs_unsupported),
         portHoppingIntervalNumberRequired =
             stringResource(R.string.proxy_validation_port_hopping_interval_number_required),
@@ -102,7 +103,6 @@ private data class ProxyServerValidationMessages(
     val valueOutOfRange: String,
     val unsupportedValue: String,
     val usernameRequiredForPassword: String,
-    val passwordRequiredForUsername: String,
     val realityTransportUnsupported: String,
     val realityShortIdInvalid: String,
     val realityMldsa65VerifyInvalid: String,
@@ -120,6 +120,7 @@ private data class ProxyServerValidationMessages(
     val invalidBandwidthFormat: String,
     val sha256Invalid: String,
     val jsonObjectRequired: String,
+    val invalidTransportHeaders: String,
     val realityPublicKeyInvalid: String,
     val xrayUserIdInvalid: String,
     val invalidVlessEncryption: String,
@@ -131,7 +132,8 @@ private data class ProxyServerValidationMessages(
     val pathMustStartWithSlash: String,
     val unsupportedAlpn: String,
     val chainProxyMemberCountInvalid: String,
-    val hysteriaObfsTypeRequired: String,
+    val hysteriaGeckoPacketSizeInvalid: String,
+    val hysteriaObfsPasswordTooShort: String,
     val hysteriaObfsUnsupported: String,
     val portHoppingIntervalNumberRequired: String,
     val portHoppingIntervalTooSmall: String,
@@ -154,7 +156,6 @@ private data class ProxyServerValidationMessages(
             ProxyServerValidationError.ValueOutOfRange -> valueOutOfRange.formatRange(values)
             ProxyServerValidationError.UnsupportedValue -> unsupportedValue.formatTemplate("value" to values.valueAt(0))
             ProxyServerValidationError.UsernameRequiredForPassword -> usernameRequiredForPassword
-            ProxyServerValidationError.PasswordRequiredForUsername -> passwordRequiredForUsername
             ProxyServerValidationError.RealityTransportUnsupported -> realityTransportUnsupported
             ProxyServerValidationError.RealityShortIdInvalid -> realityShortIdInvalid
             ProxyServerValidationError.RealityMldsa65VerifyInvalid -> realityMldsa65VerifyInvalid
@@ -171,6 +172,7 @@ private data class ProxyServerValidationMessages(
             ProxyServerValidationError.PortHoppingRangeInvalid -> portHoppingRangeInvalid
             ProxyServerValidationError.InvalidBandwidthFormat -> invalidBandwidthFormat
             ProxyServerValidationError.Sha256Invalid -> sha256Invalid
+            ProxyServerValidationError.InvalidTransportHeaders -> invalidTransportHeaders
             ProxyServerValidationError.JsonObjectRequired ->
                 jsonObjectRequired.formatTemplate("field" to requiredFieldName(values.valueAt(0)))
             ProxyServerValidationError.RealityPublicKeyInvalid -> realityPublicKeyInvalid
@@ -184,7 +186,8 @@ private data class ProxyServerValidationMessages(
             ProxyServerValidationError.PathMustStartWithSlash -> pathMustStartWithSlash
             ProxyServerValidationError.UnsupportedAlpn -> unsupportedAlpn.formatTemplate("value" to values.valueAt(0))
             ProxyServerValidationError.ChainProxyMemberCountInvalid -> chainProxyMemberCountInvalid
-            ProxyServerValidationError.HysteriaObfsTypeRequired -> hysteriaObfsTypeRequired
+            ProxyServerValidationError.HysteriaGeckoPacketSizeInvalid -> hysteriaGeckoPacketSizeInvalid
+            ProxyServerValidationError.HysteriaObfsPasswordTooShort -> hysteriaObfsPasswordTooShort
             ProxyServerValidationError.HysteriaObfsUnsupported -> hysteriaObfsUnsupported
             ProxyServerValidationError.PortHoppingIntervalNumberRequired -> portHoppingIntervalNumberRequired
             ProxyServerValidationError.PortHoppingIntervalTooSmall -> portHoppingIntervalTooSmall

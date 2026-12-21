@@ -32,6 +32,7 @@ import data.AndroidAppStateStore
 import engine.proxy.latency.ProxyServerLatencyTestMode
 import engine.proxy.ProxyServiceResult
 import engine.proxy.ProxyServiceUseCase
+import features.proxy.server.model.usesXdrive
 import features.proxy.server.usecase.ProxyServerImportFileUseCase
 import features.proxy.server.usecase.ProxyServerImportSource
 import features.proxy.server.usecase.createProxyServer
@@ -404,7 +405,7 @@ private suspend fun importProxyServers(
     tipNotifier.show(
         messages.importResultTemplate.formatTemplate(
             "serverCount" to importedCount,
-        ),
+        ) + if (importResult.servers.any { it.usesXdrive }) "\n${messages.xdriveNotice}" else "",
     )
 }
 
@@ -564,9 +565,10 @@ private fun restartSelectedProxyService(
 ) {
     if (serviceOperationInProgress) return
     runProxyServiceOperation {
+        val snapshot = stateStore.state.value
         when (
             val result = proxyServiceUseCase.restart(
-                state = stateStore.state.value,
+                state = snapshot,
                 selectedServer = selectedServer,
             )
         ) {
@@ -586,7 +588,7 @@ private fun restartSelectedProxyService(
 
             is ProxyServiceResult.Failed -> {
                 updateAppState { state -> state.copy(proxyRunning = false) }
-                tipNotifier.showError(result.error, messages.serviceStopped)
+                tipNotifier.showStartFailure(result.error, snapshot.runMode)
             }
         }
     }
@@ -644,6 +646,8 @@ private fun copyCurrentGroupUrls(
             clipboard = clipboard,
             tipNotifier = tipNotifier,
             copiedMessage = messages.copied,
+            summaryTemplate = messages.shareSummaryTemplate,
+            xdriveNotice = messages.xdriveNotice,
             unsupportedMessage = messages.unsupported,
             configInvalidMessage = messages.configInvalid,
         )

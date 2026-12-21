@@ -21,6 +21,14 @@ internal fun String?.toDistinctCsvValues(): List<String> {
     return toCsvValues().distinct()
 }
 
+internal fun String.toBooleanFlagOrNull(): Boolean? = when (trim().lowercase()) {
+    "1", "true", "yes", "on" -> true
+    "0", "false", "no", "off" -> false
+    else -> null
+}
+
+internal fun String.isEnabledFlag(): Boolean = toBooleanFlagOrNull() == true
+
 internal fun String.toIntInRangeOrNull(range: IntRange): Int? {
     return trim().toIntOrNull()?.takeIf { value -> value in range }
 }
@@ -33,3 +41,9 @@ internal fun String.toIntCoercedInOrDefault(range: IntRange, default: Int): Int 
     val value = trim().toIntOrNull() ?: return default
     return value.coerceIn(range.first, range.last)
 }
+
+private val HttpHeaderName = Regex("[!#$%&'*+.^_`|~0-9A-Za-z-]+")
+
+internal fun String.isHttpHeaderName(): Boolean = HttpHeaderName.matches(this)
+
+internal fun String.isHttpHeaderValue(): Boolean = none { it == '\r' || it == '\n' || it == '\u0000' }

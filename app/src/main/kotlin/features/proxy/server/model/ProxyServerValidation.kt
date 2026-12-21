@@ -22,10 +22,6 @@ private val WireguardKeyRegex = Regex("[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=")
 private val HysteriaBandwidthRegex =
     Regex("0|[1-9][0-9]*(?:\\.[0-9]+)?(?:\\s*(?:[kKmMgGtT](?:[bB](?:[pP][sS])?)?|[bB](?:[pP][sS])?))?")
 private const val XrayUserIdMaxBytes = 30
-private const val KcpMtuMin = 576
-private const val KcpMtuMax = 1460
-private const val KcpTtiMin = 10
-private const val KcpTtiMax = 100
 private const val WireguardMtuMin = 576
 private const val WireguardMtuMax = 9000
 private const val RealityPublicKeyBytes = 32
@@ -51,7 +47,7 @@ internal fun MutableList<ProxyServerValidationIssue>.validateRemarks(remarks: St
     validateRequired(remarks, "remarks")
 }
 
-internal fun MutableList<ProxyServerValidationIssue>.validateServer(server: String) {
+private fun MutableList<ProxyServerValidationIssue>.validateServer(server: String) {
     val value = server.trim()
     if (!validateRequired(value, "server address")) return
     if (
@@ -73,7 +69,7 @@ internal fun MutableList<ProxyServerValidationIssue>.validateServer(server: Stri
     }
 }
 
-internal fun MutableList<ProxyServerValidationIssue>.validatePort(
+private fun MutableList<ProxyServerValidationIssue>.validatePort(
     port: String,
     fieldName: String = "server port",
 ) {
@@ -96,7 +92,7 @@ internal fun MutableList<ProxyServerValidationIssue>.validatePort(
 internal fun MutableList<ProxyServerValidationIssue>.validateAllowed(
     value: String,
     fieldName: String,
-    allowed: Set<String>,
+    allowed: Collection<String>,
     allowBlank: Boolean = false,
 ) {
     val normalized = value.trim()
@@ -117,6 +113,10 @@ internal fun MutableList<ProxyServerValidationIssue>.validateCommonServerFields(
     port: String,
 ) {
     validateRemarks(remarks)
+    validateServerAddress(server, port)
+}
+
+internal fun MutableList<ProxyServerValidationIssue>.validateServerAddress(server: String, port: String) {
     validateServer(server)
     validatePort(port)
 }
@@ -128,8 +128,18 @@ internal fun MutableList<ProxyServerValidationIssue>.validateOptionalUserPasswor
     if (user.isNullOrBlank() && !password.isNullOrBlank()) {
         addIssue(ProxyServerValidationError.UsernameRequiredForPassword)
     }
-    if (!user.isNullOrBlank() && password.isNullOrBlank()) {
-        addIssue(ProxyServerValidationError.PasswordRequiredForUsername)
+}
+
+internal fun MutableList<ProxyServerValidationIssue>.validateBasicV2RayParameters(params: V2RayParameters) {
+    validateOptionalFingerprint(params.activeFingerprint)
+    val invalid = when (params.type.toCanonicalV2RayTransportType()) {
+        V2RayTransportWebSocket, V2RayTransportHttpUpgrade ->
+            runCatching { params.headers.toXrayHttpHeaders("headers") }.isFailure
+        V2RayTransportRaw -> params.headerType == "http" && runCatching { params.rawHttpHeaders() }.isFailure
+        else -> false
+    }
+    if (invalid) {
+        addIssue(ProxyServerValidationError.InvalidTransportHeaders)
     }
 }
 
@@ -137,51 +147,40 @@ internal fun MutableList<ProxyServerValidationIssue>.validateV2RayParameters(
     params: V2RayParameters,
     allowXdrive: Boolean = false,
 ) {
-    val type = params.type.ifBlank { "raw" }
+    val type = params.type.toCanonicalV2RayTransportType()
     val security = params.security.ifBlank { "none" }
     validateOptionalJsonObject(params.fm, "FinalMask")
-    val transports = setOf("tcp", "raw", "kcp", "mkcp", "ws", "websocket", "httpupgrade", "xhttp", "splithttp", "grpc")
-    validateAllowed(
-        type,
-        "transport protocol",
-        if (allowXdrive) transports + "xdrive" else transports,
-    )
+    validateAllowed(type, "transport protocol", transportOptions(allowXdrive))
     validateAllowed(security, "transport security", setOf("none", "tls", "reality"))
 
     when (type) {
-        "tcp", "raw" -> validateAllowed(params.headerType ?: "none", "header type", setOf("none", "http"))
-        "kcp", "mkcp" -> {
-            validateOptionalIntRange(params.mtu, "mKCP MTU", KcpMtuMin, KcpMtuMax)
-            validateOptionalIntRange(params.tti, "mKCP TTI", KcpTtiMin, KcpTtiMax)
+        "raw" -> validateAllowed(params.headerType ?: "none", "header type", RawHeaderTypes)
+        "mkcp" -> {
+            validateOptionalIntRange(params.mtu, "mKCP MTU", 21, Int.MAX_VALUE)
+            validateOptionalIntRange(params.tti, "mKCP TTI", 10, 1000)
         }
 
-        "ws", "websocket", "httpupgrade", "xhttp", "splithttp" -> validateOptionalPath(params.path, "$type path")
-        "grpc" -> validateAllowed(params.mode ?: "gun", "gRPC mode", setOf("gun", "multi"))
+        "websocket", "httpupgrade", "xhttp" -> validateOptionalPath(params.path, "$type path")
+        "grpc" -> validateAllowed(params.mode ?: "gun", "gRPC mode", GrpcModes)
         "xdrive" -> validateOptionalJsonObject(params.xdriveExtra, "XDRIVE Extra")
     }
-    if (type in setOf("ws", "websocket", "httpupgrade")) {
-        validateOptionalJsonObject(params.headers, "$type headers")
-    }
-    if (type in setOf("xhttp", "splithttp")) {
-        validateAllowed(params.mode ?: "auto", "XHTTP mode", setOf("auto", "packet-up", "stream-up", "stream-one"))
+    if (type == "xhttp") {
+        validateAllowed(params.mode ?: "auto", "XHTTP mode", XhttpModes)
         validateOptionalJsonObject(params.extra, "XHTTP Extra")
     }
 
     when (security) {
         "none" -> Unit
         "tls" -> {
-            validateOptionalFingerprint(params.fp)
             validateOptionalAlpn(params.alpn)
             validateOptionalSha256(params.pcs, "certificate fingerprint")
         }
 
         "reality" -> {
-            if (type !in setOf("tcp", "raw", "xhttp", "splithttp", "grpc")) {
+            if (type !in setOf("raw", "xhttp", "grpc")) {
                 addIssue(ProxyServerValidationError.RealityTransportUnsupported)
             }
             validateRealityPublicKey(params.pbk.orEmpty())
-            validateRequired(params.fp, "TLS fingerprint")
-            validateOptionalFingerprint(params.fp)
             validateOptionalRealityMldsa65Verify(params.pqv)
             validateOptionalPath(params.spx, "SpiderX")
             val shortId = params.sid.orEmpty()
@@ -318,7 +317,7 @@ internal fun MutableList<ProxyServerValidationIssue>.validateOptionalJsonObject(
     }
 }
 
-internal fun MutableList<ProxyServerValidationIssue>.validateRealityPublicKey(value: String) {
+private fun MutableList<ProxyServerValidationIssue>.validateRealityPublicKey(value: String) {
     val key = value.trim()
     if (!validateRequired(key, "Reality PublicKey")) return
     val decoded = if (UrlSafeBase64Regex.matches(key)) {
@@ -367,12 +366,12 @@ internal fun MutableList<ProxyServerValidationIssue>.validateVlessEncryption(val
 
 internal fun MutableList<ProxyServerValidationIssue>.validateOptionalPositivePortInterval(value: String) {
     if (value.isBlank()) return
-    val seconds = value.toIntOrNull()
-    if (seconds == null) {
+    val range = value.hysteria2HopRangeOrNull()
+    if (range == null) {
         addIssue(ProxyServerValidationError.PortHoppingIntervalNumberRequired)
         return
     }
-    if (seconds < 5) {
+    if (range.first < 5) {
         addIssue(ProxyServerValidationError.PortHoppingIntervalTooSmall)
     }
 }
@@ -407,7 +406,7 @@ private fun MutableList<ProxyServerValidationIssue>.validateVlessPaddingBlock(
     }
 }
 
-private fun MutableList<ProxyServerValidationIssue>.validateOptionalIntRange(
+internal fun MutableList<ProxyServerValidationIssue>.validateOptionalIntRange(
     value: String?,
     fieldName: String,
     min: Int,
@@ -445,20 +444,14 @@ private fun decodeRawUrlSafeBase64(value: String): ByteArray? {
 }
 
 internal fun MutableList<ProxyServerValidationIssue>.validateOptionalFingerprint(value: String?) {
-    if (value.isNullOrBlank()) return
-    validateAllowed(
-        value,
-        "TLS fingerprint",
-        setOf("chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"),
-    )
+    if (!value.isValidTlsFingerprint()) addIssue(ProxyServerValidationError.UnsupportedValue, value)
 }
 
-private fun MutableList<ProxyServerValidationIssue>.validateOptionalAlpn(value: String?) {
+internal fun MutableList<ProxyServerValidationIssue>.validateOptionalAlpn(value: String?) {
     if (value.isNullOrBlank()) return
-    val allowed = setOf("h3", "h2", "http/1.1")
     value.split(",").forEach { item ->
         val normalized = item.trim()
-        if (normalized !in allowed) {
+        if (normalized.isEmpty() || normalized.toByteArray().size > 255) {
             addIssue(ProxyServerValidationError.UnsupportedAlpn, normalized)
         }
     }

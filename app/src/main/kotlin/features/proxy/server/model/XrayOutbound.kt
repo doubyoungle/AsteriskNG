@@ -3,10 +3,10 @@
 
 package features.proxy.server.model
 
-import utils.putIfNotBlank
-import engine.network.toPortOrNull
 import engine.network.NetworkLimits
+import engine.network.toPortOrNull
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
@@ -17,6 +17,9 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import utils.isHttpHeaderName
+import utils.isHttpHeaderValue
+import utils.putIfNotBlank
 import utils.toCsvValues
 
 data class OutboundObject(
@@ -54,7 +57,7 @@ internal fun JsonObjectBuilder.putJsonArrayIfNotBlank(name: String, value: Strin
 internal fun V2RayParameters.toXrayStreamSettings(): JsonObject {
     val network = type.toXrayNetwork()
     return buildJsonObject {
-        put("network", network)
+        put("method", network)
         when (security) {
             "tls" -> {
                 put("security", "tls")
@@ -88,13 +91,10 @@ internal fun V2RayParameters.toXrayStreamSettings(): JsonObject {
             "httpupgrade" -> putHttpUpgradeSettings(this@toXrayStreamSettings)
             "xhttp" -> putXhttpSettings(this@toXrayStreamSettings)
             "xdrive" -> putXdriveSettings(this@toXrayStreamSettings)
-            "mkcp" -> {
-                putKcpSettings(this@toXrayStreamSettings)
-                putKcpFinalMask(this@toXrayStreamSettings)
-            }
+            "mkcp" -> putKcpSettings(this@toXrayStreamSettings)
         }
 
-        val finalMask = fm.toXrayJsonObjectOrNull("FinalMask")
+        val finalMask = finalMaskText().toXrayJsonObjectOrNull("FinalMask")
         if (finalMask != null) {
             put("finalmask", finalMask)
         }
@@ -120,10 +120,24 @@ private fun JsonObjectBuilder.putXdriveSettings(params: V2RayParameters) {
     putJsonObject("xdriveSettings") {
         put("service", DefaultXdriveService)
         extra?.forEach { (key, value) -> put(key, value) }
-        putIfNotBlank("service", params.xdriveService)
+        val service = params.xdriveService
+        putIfNotBlank("service", if (service == "Google Drive") DefaultXdriveService else service)
         putIfNotBlank("remoteFolder", params.xdriveRemoteFolder)
         putJsonArrayIfNotBlank("secrets", params.xdriveSecrets)
     }
+}
+
+internal fun V2RayParameters.rawHttpHeaders(): JsonObject = buildJsonObject {
+    require(httpMethod.isNullOrBlank() || httpMethod.orEmpty().isHttpHeaderName())
+    headers.toXrayJsonObjectOrNull("HTTP headers")?.forEach { (name, value) ->
+        val values = if (value is JsonArray) value else JsonArray(listOf(value))
+        require(name.isHttpHeaderName() && values.isNotEmpty() && values.all {
+            it is JsonPrimitive && it.isString && it.content.isHttpHeaderValue()
+        })
+        put(name, values)
+    }
+    require(host.orEmpty().isHttpHeaderValue())
+    putJsonArrayIfNotBlank("Host", host)
 }
 
 private fun JsonObjectBuilder.putRawSettings(params: V2RayParameters) {
@@ -134,15 +148,10 @@ private fun JsonObjectBuilder.putRawSettings(params: V2RayParameters) {
                 put("type", headerType)
                 if (headerType == "http") {
                     putJsonObject("request") {
+                        putIfNotBlank("method", params.httpMethod)
                         putJsonArrayIfNotBlank("path", params.path)
-                        val hostValues = params.host.toCsvValues()
-                        if (hostValues.isNotEmpty()) {
-                            putJsonObject("headers") {
-                                putJsonArray("Host") {
-                                    hostValues.forEach { add(it) }
-                                }
-                            }
-                        }
+                        val headers = params.rawHttpHeaders()
+                        if (headers.isNotEmpty()) put("headers", headers)
                     }
                 }
             }
@@ -197,23 +206,19 @@ private fun JsonObjectBuilder.putKcpSettings(params: V2RayParameters) {
     }
 }
 
-// Xray removed the per-kind mKCP masks; "mkcp-legacy" selects the header by name and
-// switches between the original obfuscation and AES-128-GCM by whether a seed is set.
-private fun JsonObjectBuilder.putKcpFinalMask(params: V2RayParameters) {
-    putJsonObject("finalmask") {
+// Explicit FinalMask wins. Only synthesize an old mKCP mask for actual legacy parameters.
+internal fun V2RayParameters.finalMaskText(): String? {
+    if (!fm.isNullOrBlank() || type.toCanonicalV2RayTransportType() != V2RayTransportMkcp) return fm
+    val header = headerType.orEmpty().trim().lowercase().toCanonicalKcpHeader()
+    val hasHeader = header.isNotEmpty() && header != "none"
+    if (!hasHeader && seed.isNullOrBlank()) return null
+    return buildJsonObject {
         putJsonArray("udp") {
-            val headerType = params.headerType.orEmpty().trim().lowercase()
-            if (headerType.isNotBlank() && headerType != "none") {
-                add(
-                    buildKcpLegacyMask(
-                        header = headerType.toKcpLegacyHeader(),
-                        value = params.host.takeIf { headerType == "dns" },
-                    ),
-                )
-            }
-            add(buildKcpLegacyMask(header = null, value = params.seed))
+            // Apply the security layer first and the packet header on the outside.
+            add(buildKcpLegacyMask(header = null, value = seed))
+            if (hasHeader) add(buildKcpLegacyMask(header, host.takeIf { header == "dns" }))
         }
-    }
+    }.toString()
 }
 
 private fun buildKcpLegacyMask(header: String?, value: String?): JsonObject {
@@ -226,10 +231,6 @@ private fun buildKcpLegacyMask(header: String?, value: String?): JsonObject {
             }
         }
     }
-}
-
-private fun String.toKcpLegacyHeader(): String {
-    return if (this == "wechat-video") "wechat" else this
 }
 
 private const val KcpLegacyMaskType = "mkcp-legacy"
@@ -246,6 +247,18 @@ internal fun String?.toXrayJsonObjectOrNull(fieldName: String): JsonObject? {
         ?: throw IllegalArgumentException("$fieldName must be a JSON object")
 }
 
+// Xray uses map[string]string for WS and HTTPUpgrade. sing-box also permits lists.
+internal fun String?.toXrayHttpHeaders(fieldName: String): JsonObject? {
+    val headers = toXrayJsonObjectOrNull(fieldName) ?: return null
+    return JsonObject(headers.mapValues { (name, value) ->
+        val item = if (value is JsonArray) value.singleOrNull() else value
+        require(name.isHttpHeaderName() && item is JsonPrimitive && item.isString && item.content.isHttpHeaderValue()) {
+            "$fieldName must contain one string per header"
+        }
+        item
+    })
+}
+
 private data class XrayHttpTransportHeaders(
     val host: String?,
     val headers: JsonObject?,
@@ -253,7 +266,7 @@ private data class XrayHttpTransportHeaders(
 
 private fun V2RayParameters.httpTransportHeaders(fieldName: String): XrayHttpTransportHeaders {
     val explicitHost = host?.trim()?.takeIf(String::isNotEmpty)
-    val parsedHeaders = headers.toXrayJsonObjectOrNull(fieldName)
+    val parsedHeaders = headers.toXrayHttpHeaders(fieldName)
         ?: return XrayHttpTransportHeaders(host = explicitHost, headers = null)
     var hostHeader: String? = null
     val filteredHeaders = buildJsonObject {

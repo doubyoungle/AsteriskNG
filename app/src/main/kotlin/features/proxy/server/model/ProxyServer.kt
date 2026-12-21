@@ -7,11 +7,13 @@ import io.ktor.http.Parameters
 import io.ktor.http.ParametersBuilder
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
+import io.ktor.http.encodeURLParameter
 import io.ktor.http.parsing.ParseException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import utils.decodeFlexibleBase64OrNull
-import utils.encodeUrlSafeBase64OptionalPadding
+import utils.decodeFlexibleBase64StringOrNull
+import utils.isEnabledFlag
+import utils.parseHostPort
 import utils.toProxyUrlRemarks
 
 object ProxyServerConstants {
@@ -59,17 +61,25 @@ interface ProxyServer<T : ProxyServer<T>> {
                 return Hysteria2().parse(value)
             }
 
+            // Ktor represents both an omitted port and an explicit zero as 0.
+            if (scheme.lowercase() in setOf("socks", "socks5", "socks5h", "http", "https")) {
+                val endpoint = value.substringAfter("://").substringBefore('/').substringBefore('?')
+                    .substringBefore('#').substringAfterLast('@')
+                if (':' in endpoint && !endpoint.endsWith(']')) {
+                    require(endpoint.substringAfterLast(':').toIntOrNull() in 1..65535) { "Invalid proxy port" }
+                }
+            }
             val url = Url(value)
             val server = when (url.protocol.name) {
-                ProxyServerConstants.PROTOCOL_HTTP -> HTTP().parse(url)
+                "https", ProxyServerConstants.PROTOCOL_HTTP -> HTTP().parse(url)
                 ProxyServerConstants.PROTOCOL_SOCKS,
-                ProxyServerConstants.PROTOCOL_SOCKS4,
+                "socks5h",
                 ProxyServerConstants.PROTOCOL_SOCKS5 -> Socks().parse(url)
                 ProxyServerConstants.PROTOCOL_SS -> Shadowsocks().parse(url)
                 ProxyServerConstants.PROTOCOL_VMESS -> {
                     if (url.user == null) {
-                        val originJson = url.host.decodeProxyUrlBase64().decodeToString()
-                        json.decodeFromString<LegacyVMess>(originJson).convertToAEAD()
+                        val originJson = url.host.decodeProxyUrlBase64()
+                        decodeLegacyVMess(originJson).convertToAEAD()
                     } else {
                         VMess().parse(url)
                     }
@@ -78,11 +88,9 @@ interface ProxyServer<T : ProxyServer<T>> {
                 ProxyServerConstants.PROTOCOL_VLESS -> VLESS().parse(url)
                 ProxyServerConstants.PROTOCOL_TROJAN -> Trojan().parse(url)
                 ProxyServerConstants.PROTOCOL_HY2, ProxyServerConstants.PROTOCOL_HYSTERIA2 -> Hysteria2().parse(url)
-                ProxyServerConstants.PROTOCOL_WIREGUARD -> Wireguard().parse(url)
+                "wg", ProxyServerConstants.PROTOCOL_WIREGUARD -> Wireguard().parse(url)
                 ProxyServerConstants.PROTOCOL_MASQUE -> Masque().parse(url)
-                else -> {
-                    unsupportedProxyServerUrl(url)
-                }
+                else -> throw ParseException("Unsupported ProxyServer url protocol: ${url.protocol.name}")
             }
             return server
         }
@@ -96,14 +104,30 @@ interface ProxyServer<T : ProxyServer<T>> {
                 scheme.equals(ProxyServerConstants.PROTOCOL_VMESS, ignoreCase = true) &&
                     !body.contains('@') &&
                     !body.contains('?') -> {
-                    val originJson = body.decodeProxyUrlBase64().decodeToString()
-                    json.decodeFromString<LegacyVMess>(originJson).convertToAEAD()
+                    val originJson = body.decodeProxyUrlBase64()
+                    decodeLegacyVMess(originJson).apply {
+                        if (remarks.isBlank()) remarks = payload.substringAfter("#", "").toProxyUrlRemarks()
+                    }.convertToAEAD()
+                }
+
+                scheme.lowercase() in setOf("socks", "socks5", "socks5h") &&
+                    body.none { it in "@:?" } -> {
+                    val decoded = runCatching { body.decodeProxyUrlBase64() }.getOrNull()
+                        ?: return null
+                    if ('@' !in decoded) return null
+                    val credentials = decoded.substringBeforeLast('@')
+                    require(':' in credentials)
+                    val (host, port) = requireNotNull(parseHostPort(decoded.substringAfterLast('@')))
+                    Socks(
+                        payload.substringAfter("#", "").toProxyUrlRemarks(), host, port,
+                        credentials.substringBefore(':'), credentials.substringAfter(':'),
+                    )
                 }
 
                 scheme.equals(ProxyServerConstants.PROTOCOL_SS, ignoreCase = true) &&
                     !body.contains('@') -> {
                     val remarks = payload.substringAfter("#", missingDelimiterValue = "").toProxyUrlRemarks()
-                    val decoded = body.decodeProxyUrlBase64().decodeToString()
+                    val decoded = body.decodeProxyUrlBase64()
                     Shadowsocks().parseLegacy(decoded, remarks)
                 }
 
@@ -119,14 +143,15 @@ interface ProxyServer<T : ProxyServer<T>> {
     fun validateFull(): List<ProxyServerValidationIssue>
 }
 
-internal fun String.decodeProxyUrlBase64(): ByteArray {
-    return decodeFlexibleBase64OrNull()
-        ?: throw IllegalArgumentException("Bad proxy URL base64")
-}
+internal val ProxyUrlInsecureKeys = setOf(
+    "insecure", "allowInsecure", "allow_insecure", "allow-insecure", "skip-cert-verify", "skip_cert_verify",
+)
 
-internal fun ByteArray.encodeProxyUrlBase64(): String {
-    return encodeUrlSafeBase64OptionalPadding()
-}
+internal fun Url.hasInsecureTlsFlag(): Boolean =
+    ProxyUrlInsecureKeys.any { key -> parameters.getAll(key).orEmpty().any(String::isEnabledFlag) }
+
+internal fun String.decodeProxyUrlBase64(): String =
+    decodeFlexibleBase64StringOrNull() ?: throw IllegalArgumentException("Bad proxy URL base64")
 
 interface UrlProxyServer<T : UrlProxyServer<T>> : ProxyServer<T> {
     fun parse(url: Url): T
@@ -144,37 +169,50 @@ fun ProxyServer<*>.isCustomProxyServer(): Boolean {
 internal fun ProxyServer<*>.isChainMember(): Boolean =
     !isCompositeProxyServer() && !isCustomProxyServer()
 
-fun ProxyServer<*>.getUrlOrNull(): String? {
-    return (this as? UrlProxyServer<*>)?.getUrl()
+internal val ProxyServer<*>.usesXdrive: Boolean
+    get() = this is VLESS && parms.type.toCanonicalV2RayTransportType() == V2RayTransportXdrive
+
+internal fun ProxyServer<*>.supportsShareUrl(): Boolean = when (this) {
+    is Shadowsocks -> canShareAsUrl()
+    is Wireguard -> additionalPeers.isEmpty()
+    is Hysteria2 -> fp.isValidTlsFingerprint()
+    is Masque -> fingerprint.isValidTlsFingerprint()
+    is HTTP -> headers.isBlank() && parms.activeFingerprint.isValidTlsFingerprint()
+    is Socks -> parms.security == "none"
+    is VMess -> parms.canShareAsUrl()
+    is VLESS -> parms.canShareAsUrl()
+    is Trojan -> parms.canShareAsUrl()
+    else -> this is UrlProxyServer<*>
 }
+
+internal val V2RayParameters.activeFingerprint: String?
+    get() = fp.takeUnless { security == "none" }
+
+private fun V2RayParameters.canShareAsUrl(): Boolean =
+    activeFingerprint.isValidTlsFingerprint() &&
+        (type.toCanonicalV2RayTransportType() != V2RayTransportRaw || headerType != "http" ||
+            (httpMethod.isNullOrBlank() && headers.isNullOrBlank()))
+
+fun ProxyServer<*>.getUrlOrNull(): String? =
+    if (this is UrlProxyServer<*> && supportsShareUrl()) getUrl() else null
 
 fun ProxyServer<*>.getCopyTextOrNull(): String? {
     return when (this) {
         is Custom -> configJson
-        is UrlProxyServer<*> -> getUrl()
+        is UrlProxyServer<*> -> getUrlOrNull()
         else -> null
     }
 }
 
-internal fun URLBuilder.setProxyUrlHost(value: String) {
-    val normalized = value.toProxyUrlHost()
-    host = if (normalized.contains(':')) "[$normalized]" else normalized
-}
-
-internal fun Url.proxyUrlHost(): String {
-    return host.toProxyUrlHost()
-}
-
-internal fun String.toProxyUrlHost(): String {
-    return trim().removeSurrounding("[", "]")
+// Form encoding maps spaces to '+', which other proxy clients preserve literally.
+internal fun URLBuilder.appendProxyParameters(params: V2RayParameters) {
+    params.get().forEach { name, values ->
+        values.forEach { value -> encodedParameters.append(name, value.encodeURLParameter()) }
+    }
 }
 
 internal fun proxyServerTypeMismatch(): Nothing {
     throw IllegalArgumentException("Proxy server type mismatch")
-}
-
-internal fun unsupportedProxyServerUrl(url: Url): Nothing {
-    throw ParseException("Unsupported ProxyServer url protocol: ${url.protocol.name}")
 }
 
 @Serializable
@@ -205,6 +243,7 @@ data class V2RayParameters(
     var spx: String? = null,
     // v2rayN
     var headerType: String? = "none",
+    var httpMethod: String? = null,
     // XDRIVE
     var xdriveService: String? = null,
     var xdriveRemoteFolder: String? = null,
@@ -212,21 +251,46 @@ data class V2RayParameters(
     var xdriveExtra: String? = null,
 ) {
     fun parse(url: Url, defaultType: String, defaultSecurity: String): V2RayParameters {
-        this.type = url.parameters["type"].toCanonicalV2RayTransportType(defaultType)
-        this.security = url.parameters["security"] ?: defaultSecurity
+        require(!url.hasInsecureTlsFlag()) {
+            "Xray does not support insecure TLS"
+        }
+        this.type = (url.parameters["type"] ?: url.parameters["network"]).toCanonicalV2RayTransportType(defaultType)
+        val securityValues = url.parameters.getAll("security").orEmpty()
+            .filter(String::isNotBlank).map { it.lowercase() }.distinct()
+        require(securityValues.size <= 1) { "Conflicting security options" }
+        val explicitSecurity = securityValues.singleOrNull()
+            ?.takeUnless { url.protocol.name == "vmess" && it in VmessUrlCiphers }
+        val tls = url.parameters.getAll("tls").orEmpty().filter(String::isNotBlank).map { value ->
+            when {
+                value.isEnabledFlag() || value.equals("tls", true) -> true
+                value.lowercase() in setOf("false", "0", "none", "no", "off") -> false
+                else -> throw IllegalArgumentException("Invalid TLS option")
+            }
+        }.distinct()
+        require(tls.size <= 1 && (tls.isEmpty() || explicitSecurity == null || (explicitSecurity != "none") == tls.single())) {
+            "Conflicting TLS options"
+        }
+        this.security = explicitSecurity ?: tls.singleOrNull()?.let { if (it) "tls" else "none" } ?: defaultSecurity
+        require(security in setOf("tls", "reality", "none"))
+        require(security == "tls" || listOf("ech", "pcs", "vcn").all { url.parameters[it].isNullOrBlank() })
         this.fm = url.parameters["fm"]
         when (this.type) {
             V2RayTransportRaw -> {
-                this.headerType = url.parameters["headerType"] ?: "none"
+                this.path = url.parameters["path"]
+                this.headerType = url.parameters["headerType"] ?: url.parameters["header_type"] ?: "none"
                 this.host = url.parameters["host"]
             }
 
             V2RayTransportMkcp -> {
-                this.headerType = url.parameters["headerType"] ?: "none"
+                this.headerType = url.parameters["headerType"] ?: url.parameters["header_type"]
                 this.host = url.parameters["host"]
                 this.mtu = url.parameters["mtu"]
                 this.tti = url.parameters["tti"]
                 this.seed = url.parameters["seed"]
+                this.fm = finalMaskText()
+                this.headerType = "none"
+                this.seed = null
+                this.host = null
             }
 
             V2RayTransportWebSocket -> {
@@ -264,16 +328,16 @@ data class V2RayParameters(
             "none" -> {}
             "tls" -> {
                 this.fp = url.parameters["fp"]
-                this.sni = url.parameters["sni"]
+                this.sni = url.parameters["sni"] ?: url.parameters["peer"]
                 this.alpn = url.parameters["alpn"]
-                this.ech = url.parameters["ech"]
+                this.ech = url.parameters["ech"]?.replace(' ', '+')
                 this.pcs = url.parameters["pcs"]
                 this.vcn = url.parameters["vcn"]
             }
 
             "reality" -> {
                 this.fp = url.parameters["fp"] ?: "chrome"
-                this.sni = url.parameters["sni"]
+                this.sni = url.parameters["sni"] ?: url.parameters["peer"]
                 this.pbk = url.parameters["pbk"]
                 this.sid = url.parameters["sid"]
                 this.pqv = url.parameters["pqv"]
@@ -286,30 +350,30 @@ data class V2RayParameters(
     }
 
     fun get(): Parameters {
-        val transportType = type.toV2RayTransportUrlType()
+        val transportType = type.toCanonicalV2RayTransportType()
         val securityType = security.ifBlank { "none" }
         return ParametersBuilder().apply {
             appendIfNotBlank("type", transportType)
             appendIfNotBlank("security", securityType)
-            appendIfNotBlank("fm", this@V2RayParameters.fm)
+            appendIfNotBlank("fm", this@V2RayParameters.finalMaskText())
             when (transportType) {
-                "raw" -> {
+                V2RayTransportRaw -> {
                     appendIfNotBlank("headerType", this@V2RayParameters.headerType)
-                    appendIfNotBlank("host", this@V2RayParameters.host)
+                    if (this@V2RayParameters.headerType == "http") {
+                        appendIfNotBlank("path", this@V2RayParameters.path)
+                        appendIfNotBlank("host", this@V2RayParameters.host)
+                    }
                 }
 
-                "kcp", "mkcp" -> {
-                    appendIfNotBlank("headerType", this@V2RayParameters.headerType)
-                    appendIfNotBlank("host", this@V2RayParameters.host)
+                V2RayTransportMkcp -> {
                     appendIfNotBlank("mtu", this@V2RayParameters.mtu)
                     appendIfNotBlank("tti", this@V2RayParameters.tti)
-                    appendIfNotBlank("seed", this@V2RayParameters.seed)
                 }
 
-                "ws", "websocket", "httpupgrade" -> {
+                V2RayTransportWebSocket, V2RayTransportHttpUpgrade -> {
                     appendIfNotBlank("path", this@V2RayParameters.path)
                     appendIfNotBlank("host", this@V2RayParameters.host)
-                    appendIfNotBlank("headers", this@V2RayParameters.headers)
+                    appendIfNotBlank("headers", this@V2RayParameters.headers.toXrayHttpHeaders("headers")?.toString())
                 }
 
                 "grpc" -> {
@@ -318,7 +382,7 @@ data class V2RayParameters(
                     appendIfNotBlank("serviceName", this@V2RayParameters.serviceName)
                 }
 
-                "xhttp", "splithttp" -> {
+                V2RayTransportXhttp -> {
                     appendIfNotBlank("path", this@V2RayParameters.path)
                     appendIfNotBlank("host", this@V2RayParameters.host)
                     appendIfNotBlank("mode", this@V2RayParameters.mode)
@@ -358,7 +422,7 @@ private fun ParametersBuilder.appendIfNotBlank(name: String, value: String?) {
     value?.takeIf(String::isNotBlank)?.let { append(name, it) }
 }
 
-private fun String?.appendWebSocketEarlyData(ed: String?, eh: String?): String? {
+internal fun String?.appendWebSocketEarlyData(ed: String?, eh: String?): String? {
     val rawEarlyData = ed?.trim()?.takeIf(String::isNotBlank) ?: return this
     val earlyData = rawEarlyData.toIntOrNull()
         ?: throw IllegalArgumentException("WebSocket early data must be integer")

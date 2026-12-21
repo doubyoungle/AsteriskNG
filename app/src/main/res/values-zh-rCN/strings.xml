@@ -122,6 +122,8 @@
     <string name="proxy_server_list_title">代理节点</string>
     <string name="proxy_server_list_update_subscriptions">更新订阅</string>
     <string name="proxy_server_qr_generate_failed">二维码生成失败</string>
+    <string name="proxy_server_share_summary">{status} · {count} 条链接，跳过 {skipped} 项</string>
+    <string name="proxy_server_share_xdrive_notice">XDRIVE 链接不含存储设置和密钥，导入后需补全。</string>
     <string name="settings_enable_all_proxy_group">启用「全部」分组</string>
     <string name="settings_enable_all_proxy_group_summary">多分组时显示「全部」分组</string>
 
@@ -149,6 +151,8 @@
     <string name="proxy_editor_full_validation_warning_title">配置存在问题</string>
     <string name="proxy_editor_grpc_mode">gRPC 传输模式</string>
     <string name="proxy_editor_header_type">伪装类型</string>
+    <string name="proxy_editor_http_headers">请求头（JSON）</string>
+    <string name="proxy_editor_http_method">HTTP 方法</string>
     <string name="proxy_editor_local_address_optional">本地地址（可选，IPv4/IPv6 用逗号分隔）</string>
     <string name="proxy_editor_masque_host_optional">Host（可选）</string>
     <string name="proxy_editor_masque_path_optional">路径（可选，默认 /.well-known/masque/ip/{target}/{ipproto}/）</string>
@@ -159,9 +163,12 @@
     <string name="proxy_editor_mkcp_mtu">mKCP MTU（可选，默认 1350）</string>
     <string name="proxy_editor_mkcp_tti">mKCP TTI（可选，默认 50）</string>
     <string name="proxy_editor_mport">跳跃端口（会覆盖服务器端口）</string>
-    <string name="proxy_editor_mport_hop_interval">端口跳跃间隔（秒）</string>
+    <string name="proxy_editor_mport_hop_interval">端口跳跃间隔（如 10s 或 5s-24s）</string>
     <string name="proxy_editor_mtu_optional">MTU（可选，默认 1420）</string>
+    <string name="proxy_editor_obfs_type">混淆类型</string>
     <string name="proxy_editor_obfs_password">混淆密码</string>
+    <string name="proxy_editor_gecko_min_packet_size">Gecko 最小数据包大小（字节）</string>
+    <string name="proxy_editor_gecko_max_packet_size">Gecko 最大数据包大小（字节）</string>
     <string name="proxy_editor_password">密码</string>
     <string name="proxy_editor_password_optional">密码（可选）</string>
     <string name="proxy_editor_port">服务器端口</string>
@@ -169,7 +176,7 @@
     <string name="proxy_editor_properties">配置项</string>
     <string name="proxy_editor_reality_settings">传输层加密配置（realitySettings）</string>
     <string name="proxy_editor_remarks">别名</string>
-    <string name="proxy_editor_remote_dns_optional">远程 DNS（可选，IPv4/IPv6 用逗号分隔，local 使用设备 DNS，默认 Cloudflare）</string>
+    <string name="proxy_editor_remote_dns_optional">远程 DNS（可选，IPv4/IPv6 用逗号分隔，默认 Cloudflare）</string>
     <string name="proxy_editor_reserved_optional">Reserved（可选，逗号分隔）</string>
     <string name="proxy_editor_return_edit">返回修改</string>
     <string name="proxy_editor_security">传输层安全</string>
@@ -198,6 +205,7 @@
     <string name="proxy_editor_up_bandwidth">上行带宽（单位：k/m/g/t）</string>
     <string name="proxy_editor_user_id">用户 ID</string>
     <string name="proxy_editor_username_optional">用户名（可选）</string>
+    <string name="proxy_editor_wireguard_peer">对等端 {index}</string>
     <string name="proxy_editor_xhttp_extra">XHTTP Extra 原始 JSON，格式：{ XHTTPObject }</string>
     <string name="proxy_editor_xdrive_service">存储服务</string>
     <string name="proxy_editor_xdrive_service_default">默认</string>
@@ -206,12 +214,14 @@
     <string name="proxy_editor_xdrive_extra">XDRIVE Extra 原始 JSON，格式：{ XDRIVEObject }</string>
     <string name="proxy_editor_xhttp_mode">XHTTP 模式</string>
     <string name="proxy_validation_chain_proxy_member_count_invalid">代理链至少需要两个成员</string>
-    <string name="proxy_validation_hysteria_obfs_type_required">设置混淆密码时必须填写混淆类型</string>
-    <string name="proxy_validation_hysteria_obfs_unsupported">Hysteria2 混淆仅支持 salamander</string>
+    <string name="proxy_validation_hysteria_gecko_packet_size_invalid">Gecko 数据包大小须在 1 到 2048 字节之间，最小值不能大于最大值</string>
+    <string name="proxy_validation_hysteria_obfs_password_too_short">混淆密码至少需要 4 个字节</string>
+    <string name="proxy_validation_hysteria_obfs_unsupported">Hysteria2 仅支持 Salamander 和 Gecko 混淆</string>
     <string name="proxy_validation_invalid_bandwidth_format">带宽格式无效</string>
     <string name="proxy_validation_invalid_local_address_cidr">本地地址 CIDR 无效</string>
     <string name="proxy_validation_invalid_port_hopping_format">端口跳跃格式无效</string>
     <string name="proxy_validation_invalid_server_address">服务器地址无效</string>
+    <string name="proxy_validation_invalid_transport_headers">请检查 HTTP 方法和请求头。请求头应为 JSON 对象，每个值为字符串。RAW HTTP 也支持字符串数组。</string>
     <string name="proxy_validation_invalid_vless_encryption">VLESS 加密方式无效</string>
     <string name="proxy_validation_json_object_required">{field} 必须是 JSON 对象</string>
     <string name="proxy_validation_local_address_cidr_required">本地地址必须使用 CIDR 格式</string>
@@ -219,9 +229,8 @@
     <string name="proxy_validation_mtu_number_required">MTU 必须是数字</string>
     <string name="proxy_validation_mtu_out_of_range">MTU 范围应为 {min}–{max}</string>
     <string name="proxy_validation_number_required">请输入数字</string>
-    <string name="proxy_validation_password_required_for_username">设置用户名时必须填写密码</string>
     <string name="proxy_validation_path_must_start_with_slash">路径必须以 / 开头</string>
-    <string name="proxy_validation_port_hopping_interval_number_required">端口跳跃间隔必须是数字</string>
+    <string name="proxy_validation_port_hopping_interval_number_required">请输入整数秒数或从小到大的区间，如 10s 或 5s-24s</string>
     <string name="proxy_validation_port_hopping_interval_too_small">端口跳跃间隔至少为 5 秒</string>
     <string name="proxy_validation_port_hopping_range_invalid">端口跳跃范围起始值不能大于结束值</string>
     <string name="proxy_validation_port_out_of_range">端口范围应为 {min}–{max}</string>
@@ -248,7 +257,7 @@
     <string name="proxy_validation_masque_warp_address_family_duplicate">WARP 设备地址最多包含一个 IPv4 和一个 IPv6 地址</string>
     <string name="proxy_validation_masque_warp_credentials_conflict">WARP 不能与用户名和密码同时使用</string>
     <string name="proxy_validation_wireguard_key_invalid">WireGuard 密钥必须是有效的 base64 密钥</string>
-    <string name="proxy_validation_wireguard_remote_dns_invalid">远程 DNS 必须是逗号分隔的 IPv4/IPv6 地址，或仅填写 local</string>
+    <string name="proxy_validation_wireguard_remote_dns_invalid">远程 DNS 必须是逗号分隔的 IPv4/IPv6 地址</string>
     <string name="proxy_validation_wireguard_reserved_count_invalid">Reserved 必须包含三个逗号分隔的数字</string>
     <string name="proxy_validation_wireguard_reserved_value_invalid">每个 Reserved 值范围应为 {min}–{max}</string>
     <string name="proxy_validation_xray_user_id_invalid">用户 ID 必须是 UUID 或小于 {max} 字节的字符串</string>
@@ -388,6 +397,7 @@
     <string name="proxy_error_dialog_mode_title">模式：%1$s</string>
     <string name="proxy_error_dialog_occurred_at">时间：%1$s</string>
     <string name="proxy_error_dialog_service_log">启动日志</string>
+    <string name="proxy_start_failed_open_app">代理启动失败，请打开应用查看详情</string>
     <string name="proxy_error_dialog_title">代理启动失败</string>
     <string name="proxy_service_auto_apply_failed">更新内容未能应用到运行中的服务</string>
     <string name="settings_proxy_bpf2socks">代理设置（BPF2SOCKS）</string>
@@ -425,6 +435,7 @@
     <string name="error_tproxy_start_failed">TPROXY 模式启动失败：%1$s</string>
     <string name="error_tun2socks_root_required">ROOT 权限不可用，无法启动 TUN2SOCKS 模式</string>
     <string name="error_tun2socks_start_failed">TUN2SOCKS 模式启动失败：%1$s</string>
+    <string name="root_runtime_busy">ROOT 代理服务正忙，请稍后重试</string>
     <string name="root_foreign_owner_conflict">ROOT 代理服务正被 %1$s 占用，请先在 %1$s 中停止服务后重试。</string>
     <string name="settings_app_list_enhancement">应用名单增强</string>
     <string name="settings_app_list_enhancement_summary">按应用名单分流系统 DNS，并隔离缓存</string>
@@ -504,7 +515,7 @@
     <string name="settings_ignored_interfaces">忽略接口设置</string>
     <string name="settings_ignored_interfaces_empty">尚未配置忽略接口</string>
     <string name="settings_ignored_interfaces_input">接口名称</string>
-    <string name="settings_ignored_interfaces_invalid">请使用 1–15 个字母、数字、_、. 或 -。+ 仅可出现一次且必须位于末尾。</string>
+    <string name="settings_ignored_interfaces_invalid">请输入 1–15 个 UTF-8 字节，不能包含空格、控制字符、斜杠、引号或反斜杠。使用 + 匹配前缀时，前面需要有名称。</string>
     <string name="settings_ignored_interfaces_none">未选择</string>
     <string name="settings_ignored_interfaces_selected">已选择：{interfaces}</string>
     <string name="settings_ignored_interfaces_summary">每项输入一个接口名称。在末尾添加 + 可匹配前缀，例如 wlan+</string>

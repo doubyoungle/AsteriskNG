@@ -50,7 +50,9 @@ import features.proxy.server.display.displayNameWithGroup
 import features.proxy.server.model.Custom
 import features.proxy.server.model.ProxyServer
 import features.proxy.server.model.ProxyServerValidationIssue
+import features.proxy.server.model.V2RayParameters
 import features.proxy.server.model.isChainMember
+import features.proxy.server.model.usesXdrive
 import features.proxy.server.usecase.ProxyServerCopyTextResult
 import features.proxy.server.usecase.proxyServerCopyText
 import features.proxy.server.usecase.withSavedProxyServer
@@ -103,6 +105,7 @@ fun ProxyServerPage(
     val scope = rememberCoroutineScope()
     val validationMessageOf = rememberProxyServerValidationMessageResolver()
     val copiedMessage = stringResource(R.string.common_copied)
+    val xdriveNotice = stringResource(R.string.proxy_server_share_xdrive_notice)
     val unsupportedMessage = stringResource(R.string.common_unsupported)
     val invalidConfigMessage = stringResource(R.string.proxy_server_config_invalid)
     val fullValidationWarningTitle = stringResource(R.string.proxy_editor_full_validation_warning_title)
@@ -245,10 +248,12 @@ fun ProxyServerPage(
                 )
             }
     }
-    val editorOptions = remember(groupOptions, memberOptions) {
+    val transportDrafts = remember(activeServerId) { mutableMapOf<String, V2RayParameters>() }
+    val editorOptions = remember(activeServerId, groupOptions, memberOptions) {
         ProxyServerEditorOptions(
             groupOptions = groupOptions,
             memberOptions = memberOptions,
+            transportDrafts = transportDrafts,
         )
     }
     val title = serverDraft.editorTitle()
@@ -289,7 +294,12 @@ fun ProxyServerPage(
                                 ) {
                                     is ProxyServerCopyTextResult.Success -> {
                                         clipboard.setPlainText(result.text)
-                                        tipNotifier.show(copiedMessage)
+                                        val message = if (serverDraft.usesXdrive) {
+                                            "$copiedMessage\n$xdriveNotice"
+                                        } else {
+                                            copiedMessage
+                                        }
+                                        tipNotifier.show(message)
                                     }
 
                                     ProxyServerCopyTextResult.Unsupported -> {

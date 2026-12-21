@@ -122,6 +122,8 @@
     <string name="proxy_server_list_title">Proxy servers</string>
     <string name="proxy_server_list_update_subscriptions">Update subscriptions</string>
     <string name="proxy_server_qr_generate_failed">Unable to generate QR code</string>
+    <string name="proxy_server_share_summary">{status} · Links {count} · Skipped {skipped}</string>
+    <string name="proxy_server_share_xdrive_notice">XDRIVE links omit storage settings and secrets. Complete them after import.</string>
     <string name="settings_enable_all_proxy_group">Enable "All" group</string>
     <string name="settings_enable_all_proxy_group_summary">Show the "All" group when multiple groups are enabled</string>
 
@@ -149,6 +151,8 @@
     <string name="proxy_editor_full_validation_warning_title">Configuration has issues</string>
     <string name="proxy_editor_grpc_mode">gRPC transport mode</string>
     <string name="proxy_editor_header_type">Header type</string>
+    <string name="proxy_editor_http_headers">Headers (JSON)</string>
+    <string name="proxy_editor_http_method">HTTP method</string>
     <string name="proxy_editor_local_address_optional">Local address (optional IPv4/IPv6, comma-separated)</string>
     <string name="proxy_editor_masque_host_optional">Host (optional)</string>
     <string name="proxy_editor_masque_path_optional">Path (optional, default /.well-known/masque/ip/{target}/{ipproto}/)</string>
@@ -159,9 +163,12 @@
     <string name="proxy_editor_mkcp_mtu">mKCP MTU (optional, default 1350)</string>
     <string name="proxy_editor_mkcp_tti">mKCP TTI (optional, default 50)</string>
     <string name="proxy_editor_mport">Hop ports (overrides server port)</string>
-    <string name="proxy_editor_mport_hop_interval">Port hop interval (seconds)</string>
+    <string name="proxy_editor_mport_hop_interval">Port hop interval (e.g. 10s or 5s-24s)</string>
     <string name="proxy_editor_mtu_optional">MTU (optional, default 1420)</string>
+    <string name="proxy_editor_obfs_type">Obfuscation</string>
     <string name="proxy_editor_obfs_password">Obfs password</string>
+    <string name="proxy_editor_gecko_min_packet_size">Gecko minimum packet size (bytes)</string>
+    <string name="proxy_editor_gecko_max_packet_size">Gecko maximum packet size (bytes)</string>
     <string name="proxy_editor_password">Password</string>
     <string name="proxy_editor_password_optional">Password (optional)</string>
     <string name="proxy_editor_port">Server port</string>
@@ -169,7 +176,7 @@
     <string name="proxy_editor_properties">Properties</string>
     <string name="proxy_editor_reality_settings">Reality settings</string>
     <string name="proxy_editor_remarks">Remarks</string>
-    <string name="proxy_editor_remote_dns_optional">Remote DNS (optional, comma-separated IPv4/IPv6, or local for device DNS; default Cloudflare)</string>
+    <string name="proxy_editor_remote_dns_optional">Remote DNS (optional, comma-separated IPv4/IPv6; default Cloudflare)</string>
     <string name="proxy_editor_reserved_optional">Reserved (optional, comma-separated)</string>
     <string name="proxy_editor_return_edit">Return to edit</string>
     <string name="proxy_editor_security">Transport security</string>
@@ -198,6 +205,7 @@
     <string name="proxy_editor_up_bandwidth">Upload bandwidth (supports k/m/g/t)</string>
     <string name="proxy_editor_user_id">User ID</string>
     <string name="proxy_editor_username_optional">Username (optional)</string>
+    <string name="proxy_editor_wireguard_peer">Peer {index}</string>
     <string name="proxy_editor_xhttp_extra">XHTTP Extra raw JSON, format: { XHTTPObject }</string>
     <string name="proxy_editor_xdrive_service">Storage service</string>
     <string name="proxy_editor_xdrive_service_default">Default</string>
@@ -206,12 +214,14 @@
     <string name="proxy_editor_xdrive_extra">XDRIVE Extra raw JSON, format: { XDRIVEObject }</string>
     <string name="proxy_editor_xhttp_mode">XHTTP mode</string>
     <string name="proxy_validation_chain_proxy_member_count_invalid">Proxy chain requires at least two members</string>
-    <string name="proxy_validation_hysteria_obfs_type_required">Obfs type is required when obfs password is set</string>
-    <string name="proxy_validation_hysteria_obfs_unsupported">Hysteria2 obfs only supports salamander</string>
+    <string name="proxy_validation_hysteria_gecko_packet_size_invalid">Gecko packet sizes must be between 1 and 2048 bytes. The minimum cannot exceed the maximum.</string>
+    <string name="proxy_validation_hysteria_obfs_password_too_short">The obfuscation password must be at least 4 bytes long</string>
+    <string name="proxy_validation_hysteria_obfs_unsupported">Hysteria2 supports Salamander and Gecko obfuscation</string>
     <string name="proxy_validation_invalid_bandwidth_format">Invalid bandwidth format</string>
     <string name="proxy_validation_invalid_local_address_cidr">Invalid local address CIDR</string>
     <string name="proxy_validation_invalid_port_hopping_format">Invalid port hopping format</string>
     <string name="proxy_validation_invalid_server_address">Invalid server address</string>
+    <string name="proxy_validation_invalid_transport_headers">Check the HTTP method and headers. Use a JSON object with one string per header. RAW HTTP also accepts arrays of strings.</string>
     <string name="proxy_validation_invalid_vless_encryption">Invalid VLESS encryption format</string>
     <string name="proxy_validation_json_object_required">{field} must be a JSON object</string>
     <string name="proxy_validation_local_address_cidr_required">Local address must use CIDR format</string>
@@ -219,9 +229,8 @@
     <string name="proxy_validation_mtu_number_required">MTU must be a number</string>
     <string name="proxy_validation_mtu_out_of_range">MTU must be {min}–{max}</string>
     <string name="proxy_validation_number_required">Value must be a number</string>
-    <string name="proxy_validation_password_required_for_username">Password is required when username is set</string>
     <string name="proxy_validation_path_must_start_with_slash">Path must start with /</string>
-    <string name="proxy_validation_port_hopping_interval_number_required">Port hopping interval must be a number</string>
+    <string name="proxy_validation_port_hopping_interval_number_required">Enter whole seconds or an ascending range, e.g. 10s or 5s-24s</string>
     <string name="proxy_validation_port_hopping_interval_too_small">Port hopping interval must be at least 5 seconds</string>
     <string name="proxy_validation_port_hopping_range_invalid">Port hopping range start must not be greater than end</string>
     <string name="proxy_validation_port_out_of_range">Port must be {min}–{max}</string>
@@ -248,7 +257,7 @@
     <string name="proxy_validation_masque_warp_address_family_duplicate">WARP device address takes at most one IPv4 and one IPv6 address</string>
     <string name="proxy_validation_masque_warp_credentials_conflict">Username and password cannot be used with WARP</string>
     <string name="proxy_validation_wireguard_key_invalid">WireGuard key must be a valid base64 key</string>
-    <string name="proxy_validation_wireguard_remote_dns_invalid">Remote DNS must contain comma-separated IPv4/IPv6 addresses or only local</string>
+    <string name="proxy_validation_wireguard_remote_dns_invalid">Remote DNS must contain comma-separated IPv4/IPv6 addresses</string>
     <string name="proxy_validation_wireguard_reserved_count_invalid">Reserved must contain three comma-separated numbers</string>
     <string name="proxy_validation_wireguard_reserved_value_invalid">Each reserved value must be {min}–{max}</string>
     <string name="proxy_validation_xray_user_id_invalid">User ID must be a UUID or shorter than {max} bytes</string>
@@ -388,6 +397,7 @@
     <string name="proxy_error_dialog_mode_title">Mode: %1$s</string>
     <string name="proxy_error_dialog_occurred_at">Time: %1$s</string>
     <string name="proxy_error_dialog_service_log">Start log</string>
+    <string name="proxy_start_failed_open_app">Proxy failed to start. Open the app for details.</string>
     <string name="proxy_error_dialog_title">Failed to start proxy</string>
     <string name="proxy_service_auto_apply_failed">Unable to apply the update to the running service</string>
     <string name="settings_proxy_bpf2socks">Proxy settings (BPF2SOCKS)</string>
@@ -425,6 +435,7 @@
     <string name="error_tproxy_start_failed">Failed to start TPROXY mode: %1$s</string>
     <string name="error_tun2socks_root_required">ROOT access is required for TUN2SOCKS mode</string>
     <string name="error_tun2socks_start_failed">Failed to start TUN2SOCKS mode: %1$s</string>
+    <string name="root_runtime_busy">The ROOT proxy service is busy. Try again in a moment.</string>
     <string name="root_foreign_owner_conflict">The ROOT proxy service is being used by %1$s. Stop it in %1$s and try again.</string>
     <string name="settings_app_list_enhancement">Application list enhancement</string>
     <string name="settings_app_list_enhancement_summary">Route system DNS by app list; isolate caches</string>
@@ -504,7 +515,7 @@
     <string name="settings_ignored_interfaces">Ignored interfaces</string>
     <string name="settings_ignored_interfaces_empty">No ignored interfaces configured</string>
     <string name="settings_ignored_interfaces_input">Interface selectors</string>
-    <string name="settings_ignored_interfaces_invalid">Use 1–15 letters, digits, _, . or -. A single + is allowed only at the end.</string>
+    <string name="settings_ignored_interfaces_invalid">Use 1–15 UTF-8 bytes. Avoid spaces, control characters, slashes, quotes and backslashes. Enter a name before +.</string>
     <string name="settings_ignored_interfaces_none">Not selected</string>
     <string name="settings_ignored_interfaces_selected">Selected: {interfaces}</string>
     <string name="settings_ignored_interfaces_summary">Enter one interface name per item. Add + at the end to match a prefix, for example wlan+</string>
