@@ -126,6 +126,10 @@ def release_candidate(upstream_release, fork_releases, repo, revision):
         contents = f"{contents}\n{property_value}\n"
     properties.write_text(contents)
     run("git", "add", "gradle.properties")
+    # Release tags keep the fork's own workflow definitions. Upstream workflow changes
+    # are brought into main by sync-upstream; pushing workflow changes with GITHUB_TOKEN is rejected.
+    run("git", "rm", "-r", "-f", "--ignore-unmatch", ".github/workflows")
+    run("git", "checkout", overlay_source, "--", ".github/workflows")
     if "AppUpdateSection()" not in Path("app/src/main/kotlin/features/about/AboutPage.kt").read_text():
         raise ValueError("Fork overlay lost the app updater entry")
     tree = run("git", "write-tree")
