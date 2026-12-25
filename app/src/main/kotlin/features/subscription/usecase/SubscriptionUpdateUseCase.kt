@@ -6,7 +6,9 @@ package features.subscription.usecase
 import utils.toLogHost
 import app.AppState
 import app.SubscriptionGroupState
-import engine.proxy.toLocalProxyOptions
+import engine.xray.configuredLocalProxy
+import engine.xray.customXrayConfig
+import engine.xray.usesCustomInbounds
 import features.logs.AndroidAppLogger
 import features.proxy.server.model.ChainProxy
 import features.proxy.server.model.ProxyServer
@@ -61,8 +63,8 @@ internal suspend fun updateSubscriptions(
         }
     }.awaitAll()
     val updates = results
-        .mapNotNull { (_, result) -> result.getOrNull() }
-    val failures = results.mapNotNull { (group, result) ->
+        .mapNotNull { [_, result] -> result.getOrNull() }
+    val failures = results.mapNotNull { [group, result] ->
         result.exceptionOrNull()?.let { error ->
             ProxyServerListSubscriptionFailure(groupId = group.id, error = error)
         }
@@ -115,14 +117,14 @@ private suspend fun updateSubscriptionGroup(
 }
 
 private fun List<ProxyServer<*>>.filterSubscriptionAliases(filter: Regex): List<ProxyServer<*>> {
-    val remaining = withIndex().filterNot { (_, server) -> filter.containsMatchIn(server.getInfo().remarks) }
+    val remaining = withIndex().filterNot { [_, server] -> filter.containsMatchIn(server.getInfo().remarks) }
     if (remaining.size == size) return this
     val remainingIndexes = remaining.mapTo(mutableSetOf()) { it.index }
-    val usable = remaining.filter { (_, server) ->
+    val usable = remaining.filter { [_, server] ->
         server !is ChainProxy || server.proxyServerIds.count { it >= 0 || -it - 1 in remainingIndexes } >= 2
     }
     val newIndexes = usable.mapIndexed { index, entry -> entry.index to index }.toMap()
-    return usable.map { (_, server) ->
+    return usable.map { [_, server] ->
         if (server is ChainProxy) {
             // Imported chains refer to batch-local indexes encoded as negative IDs.
             server.copy(proxyServerIds = server.proxyServerIds.mapNotNull { id ->
@@ -145,7 +147,11 @@ private val DefaultSubscriptionUpdateCoordinator = SubscriptionUpdateCoordinator
 internal fun AppState.toSubscriptionFetchOptions(group: SubscriptionGroupState): AndroidSubscriptionFetchOptions {
     return AndroidSubscriptionFetchOptions(
         useRunningProxy = group.updateViaProxy,
-        fallbackProxy = toLocalProxyOptions(),
+        fallbackProxy = {
+            val server = proxyServers.firstOrNull { it.id == selectedProxyServerId }
+            val custom = server?.takeIf { it.usesCustomInbounds }?.customXrayConfig()
+            configuredLocalProxy(custom)
+        },
         requestHeaders = group.requestHeaders,
         ageSecretKey = group.ageSecretKey,
     )

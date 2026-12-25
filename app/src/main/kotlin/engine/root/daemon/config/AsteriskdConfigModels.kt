@@ -55,6 +55,7 @@ internal data class AsteriskdConfig(
     val matcher: AsteriskdMatcher?,
     val helper: AsteriskdHelper?,
     val serviceControl: AsteriskdServiceControlConfig,
+    val deepSleep: Boolean,
     val statsApi: AsteriskdStatsApiConfig? = null,
     val dnsEnhancement: AsteriskdDnsEnhancementConfig? = null,
     val runtimeEventReceiver: String?,
@@ -119,6 +120,7 @@ internal data class AsteriskdCoreConfig(
 internal data class AsteriskdNetworkConfig(
     val enableIpv6: Boolean,
     val disableSystemIpv6: Boolean,
+    val enableFakeIcmp: Boolean,
     val enableLocalDns: Boolean,
     val enableFakeDns: Boolean,
     val fakeDnsIpv4Pool: String?,
@@ -158,7 +160,7 @@ internal data class AsteriskdHevSocks5TunnelHelper(
     val executablePath: String,
     val socksHost: String,
     val socksPort: Int,
-    val flowMetadataToken: String = "",
+    val flowMetadataToken: String,
     val tunnelName: String,
     val mtu: Int,
     val ipv4Address: String,
@@ -175,7 +177,7 @@ internal data class AsteriskdBpf2SocksHelper(
     val bridgePort: Int,
     val socksHost: String,
     val socksPort: Int,
-    val flowMetadataToken: String = "",
+    val flowMetadataToken: String,
     val workerCount: Int = 0,
     // 0 leaves bridge TCP socket buffers to kernel autotuning.
     val tcpBufferSize: Int = 0,

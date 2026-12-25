@@ -4,9 +4,8 @@
 package engine.proxy
 
 import app.AppState
-import app.effectiveFakeDnsEnabled
+import app.ProxyServerState
 import app.modes.RunModeBpf2Socks
-import app.modes.RunModeTun2Socks
 import app.modes.RunModeTproxy
 import engine.network.findAvailableTcpPort
 import engine.network.isTcpPortAvailable
@@ -15,8 +14,8 @@ import engine.network.toPortOrNull
 import engine.root.RootModeEngine
 import engine.vpn.VpnDefaults
 import engine.xray.XrayProtocols
-import utils.toJsonStringArray
-import engine.xray.xraySniffingDestOverrides
+import engine.xray.usesCustomInbounds
+import engine.xray.xraySniffing
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
@@ -62,22 +61,28 @@ internal object LocalProxyRuntime {
     }
 }
 
-internal fun AppState.withResolvedDynamicLocalProxyPort(): AppState {
-    if (!enableDynamicLocalProxyPort) return this
-
+internal fun AppState.withResolvedDynamicLocalProxyPort(selectedServer: ProxyServerState): AppState {
+    if (selectedServer.usesCustomInbounds) return this
     val configuredPort = localProxyPort.toPortOrNull()
-    val listenAddress = localProxyListenAddress()
     val excludedPorts = localProxyExcludedPorts()
+    if (!enableDynamicLocalProxyPort) {
+        check((configuredPort ?: VpnDefaults.LOCAL_PROXY_PORT) !in excludedPorts) {
+            "Local proxy port conflicts with another configured port"
+        }
+        return this
+    }
+
+    val listenAddress = localProxyListenAddress()
     val currentOptions = LocalProxyRuntime.current()
     val canKeepConfiguredPort = configuredPort != null &&
         configuredPort !in excludedPorts &&
         (
-            isPortAvailable(listenAddress, configuredPort) ||
+            isTcpPortAvailable(listenAddress, configuredPort) ||
                 currentOptions?.matches(listenAddress, configuredPort) == true
             )
     val resolvedPort = when {
         canKeepConfiguredPort -> configuredPort
-        else -> availablePort(listenAddress, excludedPorts) ?: configuredPort ?: VpnDefaults.LOCAL_PROXY_PORT
+        else -> findAvailableTcpPort(listenAddress, excludedPorts) ?: error("No free local proxy port")
     }
     val resolvedPortText = resolvedPort.toString()
     return if (localProxyPort == resolvedPortText) this else copy(localProxyPort = resolvedPortText)
@@ -103,14 +108,7 @@ internal fun buildLocalSocksInbound(
         put("port", options.port)
         put("protocol", XrayProtocols.SOCKS)
         put("settings", options.toSocksInboundSettings())
-        put(
-            "sniffing",
-            buildJsonObject {
-                put("enabled", appState.enableSniffing)
-                put("destOverride", xraySniffingDestOverrides(appState.effectiveFakeDnsEnabled).toJsonStringArray())
-                put("routeOnly", appState.enableSniffingRouteOnly)
-            },
-        )
+        put("sniffing", appState.xraySniffing())
     }
 }
 
@@ -127,12 +125,9 @@ private fun AppState.localProxyExcludedPorts(): Set<Int> {
         if (runMode == RunModeTproxy) {
             add(transparentProxyPort.toPortOrNull() ?: RootModeEngine.DefaultTproxyPort)
         }
-        if (runMode == RunModeTun2Socks) {
-            add(socks5ProxyPort.toPortOrNull() ?: RootModeEngine.DefaultTun2SocksProxyPort)
-        }
+        flowMetadataPort()?.let(::add)
         if (runMode == RunModeBpf2Socks) {
             add(bpf2SocksBridgePort.toPortOrNull() ?: RootModeEngine.DefaultBpf2SocksBridgePort)
-            add(socks5ProxyPort.toPortOrNull() ?: RootModeEngine.DefaultTun2SocksProxyPort)
         }
     }
 }
@@ -168,18 +163,4 @@ private fun LocalProxyOptions.toSocksInboundSettings(): JsonObject {
             )
         }
     }
-}
-
-internal fun availablePort(
-    listenAddress: String,
-    excludedPorts: Set<Int> = emptySet(),
-): Int? {
-    return findAvailableTcpPort(listenAddress, excludedPorts)
-}
-
-private fun isPortAvailable(
-    listenAddress: String,
-    port: Int,
-): Boolean {
-    return isTcpPortAvailable(listenAddress, port)
 }

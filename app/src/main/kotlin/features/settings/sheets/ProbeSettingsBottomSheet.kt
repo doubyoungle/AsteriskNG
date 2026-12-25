@@ -21,8 +21,7 @@ import engine.xray.XrayObservatorySettings
 import engine.xray.isValidLeastLoadInterval
 import engine.xray.isValidObservatoryDuration
 import features.settings.ProbeSettingsDraft
-import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import ui.components.DropdownPreference
 import ui.components.AdaptiveBottomSheet
 import utils.toIntInRangeOrNull
 
@@ -49,19 +48,13 @@ internal fun ProbeSettingsBottomSheet(
     AdaptiveBottomSheet(
         show = show,
         title = stringResource(R.string.settings_probe),
-        startAction = { TextButton(text = stringResource(R.string.common_cancel), onClick = onDismissRequest) },
-        endAction = {
-            TextButton(
-                text = stringResource(R.string.common_save),
-                enabled = fieldsValid && concurrent != null && sampling != null,
-                onClick = {
-                    if (fieldsValid && concurrent != null && sampling != null) {
-                        onSave(url, concurrent, observatory.copy(leastLoadSampling = sampling).normalized())
-                    }
-                },
-            )
-        },
         onDismissRequest = onDismissRequest,
+        saveEnabled = fieldsValid && concurrent != null && sampling != null,
+        onSave = {
+            if (fieldsValid && concurrent != null && sampling != null) {
+                onSave(url, concurrent, observatory.copy(leastLoadSampling = sampling).normalized())
+            }
+        },
     ) {
         key(show) {
             SettingsSheetContent {
@@ -70,7 +63,7 @@ internal fun ProbeSettingsBottomSheet(
                     value = draft.url,
                     onValueChange = { onDraftChange(draft.copy(url = it)) },
                     label = stringResource(R.string.settings_connection_test_url),
-                    errorText = if (urlValid) null else stringResource(R.string.settings_connection_test_url_invalid),
+                    errorText = if (urlValid) null else stringResource(R.string.common_error_invalid_url),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 )
                 SettingsTextField(
@@ -78,7 +71,7 @@ internal fun ProbeSettingsBottomSheet(
                     onValueChange = { onDraftChange(draft.copy(concurrent = it)) },
                     label = stringResource(R.string.settings_connection_test_concurrent),
                     errorText = if (concurrent != null) null else stringResource(
-                        R.string.settings_connection_test_concurrent_invalid,
+                        R.string.common_error_integer_range,
                         ConnectionTestConcurrentRange.first,
                         ConnectionTestConcurrentRange.last,
                     ),
@@ -102,7 +95,7 @@ internal fun ProbeSettingsBottomSheet(
                         LeastLoadMinIntervalSeconds,
                     ),
                 )
-                WindowDropdownPreference(
+                DropdownPreference(
                     title = stringResource(R.string.settings_observatory_least_load_method),
                     items = ObservatoryHttpMethods,
                     selectedIndex = ObservatoryHttpMethods.indexOf(observatory.leastLoadMethod),
@@ -116,7 +109,7 @@ internal fun ProbeSettingsBottomSheet(
                     onValueChange = { onDraftChange(draft.copy(sampling = it)) },
                     label = stringResource(R.string.settings_observatory_least_load_sampling),
                     errorText = if (sampling != null) null else stringResource(
-                        R.string.settings_observatory_sampling_invalid,
+                        R.string.common_error_integer_range,
                         ObservatorySamplingRange.first,
                         ObservatorySamplingRange.last,
                     ),

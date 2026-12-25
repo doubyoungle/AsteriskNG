@@ -9,7 +9,6 @@ import engine.proxy.LocalProxyOptions
 import engine.root.daemon.config.AsteriskdConfig
 
 const val RootBpf2SocksDefaultBridgePort = NetworkLimits.PORT_MAX - 3
-internal const val DefaultRootTun2SocksProxyPort = NetworkLimits.PORT_MAX - 1
 
 internal data class RootConfigRuntimePaths(
     val coreExecutablePath: String,
@@ -35,12 +34,13 @@ internal data class RootStartConfig(
     val fakeDnsIpv4Pool: String,
     val enableBoot: Boolean,
     val serviceControl: ServiceControlSettings,
+    val deepSleep: Boolean,
     val runtimeEventReceiver: String,
     val statsApiPort: Int?,
 )
 
 internal data class RootModeStartConfig(
     val root: RootStartConfig,
-    val localProxyOptions: LocalProxyOptions,
+    val localProxyOptions: LocalProxyOptions?,
     val asteriskdConfig: AsteriskdConfig,
 )

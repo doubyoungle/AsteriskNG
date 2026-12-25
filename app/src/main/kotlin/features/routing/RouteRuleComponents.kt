@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -64,13 +65,14 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.basic.ArrowUpDown
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.preference.OverlayDropdownPreference
-import top.yukonga.miuix.kmp.preference.WindowDropdownPreference
+import top.yukonga.miuix.kmp.icon.symbol.CallOutMenu
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import ui.components.DropdownPreference
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import ui.components.AdaptiveBottomSheet
+import ui.components.AnimatedFieldMessage
 import ui.layout.EditorEntryTransition
 import ui.layout.InlineEditorPane
 import ui.components.IconDropdownMenu
@@ -79,6 +81,7 @@ import ui.components.StringListEditor
 import ui.components.StringListStatusText
 import ui.components.animateDraggedCardLift
 import ui.components.draggedCardLift
+import ui.components.sheetBottomInsetPadding
 import utils.toTrimmedNonEmptyDistinctList
 
 internal data class RouteRuleOutboundOption(
@@ -99,7 +102,7 @@ internal fun RoutingPolicyCard(
             .padding(horizontal = 12.dp)
             .padding(bottom = 12.dp),
     ) {
-        OverlayDropdownPreference(
+        DropdownPreference(
             title = stringResource(R.string.routing_domain_strategy),
             items = domainStrategyOptions,
             selectedIndex = selectedDomainStrategy,
@@ -183,14 +186,14 @@ internal fun RouteRuleCard(
             ) {
                 IconButton(onClick = onEdit, enabled = editEnabled) {
                     Icon(
-                        imageVector = MiuixIcons.Edit,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Edit),
                         contentDescription = stringResource(R.string.routing_edit),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
-                        imageVector = MiuixIcons.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.routing_delete),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
@@ -272,7 +275,7 @@ internal fun RouteRuleEditor(
         TextButton(text = stringResource(R.string.common_cancel), onClick = onDismissRequest)
     }
     val save: @Composable () -> Unit = {
-        TextButton(text = stringResource(R.string.common_save), onClick = saveRule, enabled = !inline || canSave)
+        TextButton(text = stringResource(R.string.common_save), onClick = saveRule, enabled = canSave)
     }
     val inlineFormState = remember(editorSession) { LazyListState() }
     val sheetFormState = remember(editorSession) { LazyListState() }
@@ -289,7 +292,7 @@ internal fun RouteRuleEditor(
     val formContent = rememberUpdatedState<@Composable () -> Unit> {
         LazyColumn(
             state = formState,
-            modifier = Modifier.fillMaxWidth().padding(bottom = if (inline) 0.dp else 24.dp),
+            modifier = Modifier.fillMaxWidth(),
             contentPadding = if (inline) {
                 PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp)
             } else PaddingValues(),
@@ -319,6 +322,9 @@ internal fun RouteRuleEditor(
                     onPendingProcessChange = { pendingProcess = it },
                 )
             }
+            if (!inline) {
+                item { Spacer(Modifier.sheetBottomInsetPadding().height(24.dp)) }
+            }
         }
     }
     val form = remember(editorSession) { movableContentOf { formContent.value() } }
@@ -340,9 +346,9 @@ internal fun RouteRuleEditor(
         AdaptiveBottomSheet(
             show = show,
             title = title,
-            startAction = cancel,
-            endAction = save,
             onDismissRequest = onDismissRequest,
+            onSave = saveRule,
+            saveEnabled = canSave,
             content = form,
         )
     }
@@ -453,7 +459,6 @@ private fun RouteRuleEditorContent(
     onPendingIpsChange: (Boolean) -> Unit,
     onPendingProcessChange: (Boolean) -> Unit,
 ) {
-    val emptyMessage = stringResource(R.string.routing_list_empty)
     val domainInvalidMessage = stringResource(R.string.routing_domain_invalid)
     val ipInvalidMessage = stringResource(R.string.routing_ip_invalid)
     val processInvalidMessage = stringResource(R.string.routing_process_invalid)
@@ -479,7 +484,6 @@ private fun RouteRuleEditorContent(
             values = domains,
             onValuesChange = onDomainsChange,
             onPendingChange = onPendingDomainsChange,
-            emptyText = emptyMessage,
             validateInput = { routeDomainInputError(it, domainInvalidMessage) },
             modifier = Modifier.padding(bottom = 12.dp),
         )
@@ -489,7 +493,6 @@ private fun RouteRuleEditorContent(
             values = ips,
             onValuesChange = onIpsChange,
             onPendingChange = onPendingIpsChange,
-            emptyText = emptyMessage,
             validateInput = { routeIpInputError(it, ipInvalidMessage) },
             modifier = Modifier.padding(bottom = 12.dp),
         )
@@ -499,7 +502,6 @@ private fun RouteRuleEditorContent(
             values = process,
             onValuesChange = onProcessChange,
             onPendingChange = onPendingProcessChange,
-            emptyText = emptyMessage,
             validateInput = { routeProcessInputError(it, processInvalidMessage) },
             modifier = Modifier.padding(bottom = 12.dp),
             headerActions = {
@@ -519,15 +521,12 @@ private fun RouteRuleEditorContent(
             lineLimits = TextFieldLineLimits.SingleLine,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = if (portError == null) 12.dp else 4.dp),
+                .padding(bottom = 4.dp),
         )
-        portError?.let {
-            StringListStatusText(
-                text = it,
-                error = true,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+        AnimatedFieldMessage(portError) {
+            StringListStatusText(text = it, error = true)
         }
+        Spacer(Modifier.height(8.dp))
         TextField(
             state = rememberTextFieldState(initialText = protocol),
             inputTransformation = InputTransformation {
@@ -539,7 +538,7 @@ private fun RouteRuleEditorContent(
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
         )
-        WindowDropdownPreference(
+        DropdownPreference(
             title = stringResource(R.string.routing_network_label),
             items = RouteRuleNetwork.entries.map { option ->
                 when (option) {
@@ -550,16 +549,13 @@ private fun RouteRuleEditorContent(
                 }
             },
             selectedIndex = network?.ordinal ?: -1,
-            modifier = Modifier.padding(bottom = if (network != null) 12.dp else 4.dp),
+            modifier = Modifier.padding(bottom = 4.dp),
             onSelectedIndexChange = { onNetworkChange(RouteRuleNetwork.entries[it]) },
         )
-        if (network == null) {
-            StringListStatusText(
-                text = stringResource(R.string.routing_network_invalid),
-                error = true,
-                modifier = Modifier.padding(bottom = 8.dp),
-            )
+        AnimatedFieldMessage(stringResource(R.string.routing_network_invalid).takeIf { network == null }) {
+            StringListStatusText(text = it, error = true)
         }
+        Spacer(Modifier.height(8.dp))
         RouteRuleOutboundTagField(
             outbound = outbound,
             options = effectiveOutboundOptions,
@@ -576,6 +572,7 @@ private fun RouteRuleOutboundTagField(
     onOutboundChange: (RouteRuleOutboundOption) -> Unit,
 ) {
     val label = stringResource(R.string.routing_outbound_tag_label)
+    val field = rememberTextFieldState(initialText = outbound.label)
     val tag = outbound.tag.trim()
     val query = outbound.label.trim()
     val suggestions = remember(tag, query, options) {
@@ -588,23 +585,30 @@ private fun RouteRuleOutboundTagField(
         }
     }
     TextField(
-        value = outbound.label,
-        onValueChange = { value -> onOutboundChange(RouteRuleOutboundOption(tag = value, label = value)) },
+        state = field,
+        inputTransformation = InputTransformation {
+            val value = asCharSequence().toString()
+            if (value != outbound.label) {
+                onOutboundChange(RouteRuleOutboundOption(tag = value, label = value))
+            }
+        },
         label = label,
-        singleLine = true,
+        lineLimits = TextFieldLineLimits.SingleLine,
         trailingIcon = {
             IconDropdownMenu(
-                imageVector = MiuixIcons.Basic.ArrowUpDown,
+                symbol = MiuixIcons.Symbol.CallOutMenu,
                 contentDescription = label,
                 entries = suggestions.map { option ->
                     IconDropdownMenuEntry(
-                        key = option.tag,
                         title = option.label,
                         selected = option.tag == tag,
                         action = option,
                     )
                 },
-                onAction = onOutboundChange,
+                onAction = { option ->
+                    field.setTextAndPlaceCursorAtEnd(option.label)
+                    onOutboundChange(option)
+                },
             )
         },
         modifier = Modifier.fillMaxWidth(),

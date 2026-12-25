@@ -8,27 +8,34 @@ import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -40,18 +47,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.platform.ViewConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import app.R
 import features.proxy.server.display.displayProxyServerProtocolName
@@ -69,27 +85,33 @@ import top.yukonga.miuix.kmp.basic.DropdownItem
 import top.yukonga.miuix.kmp.basic.FloatingToolbar
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.ListPopupDefaults
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Add
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Pause
-import top.yukonga.miuix.kmp.icon.extended.Play
-import top.yukonga.miuix.kmp.icon.extended.Stopwatch
+import top.yukonga.miuix.kmp.icon.symbol.Add
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Pause
+import top.yukonga.miuix.kmp.icon.symbol.Play
+import top.yukonga.miuix.kmp.icon.symbol.Stopwatch
+import top.yukonga.miuix.kmp.squircle.squircleSurface
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowCascadingListPopup
+import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
+import top.yukonga.miuix.kmp.glass.GlassPopupDefaults
+import top.yukonga.miuix.kmp.glass.glassPopupAnchor
+import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
+import ui.components.MenuPopup
+import ui.components.MenuPopupState
+import ui.components.menuPopupVisuals
+import ui.layout.LocalPageBackdrop
 import ui.isInDarkTheme
 import ui.components.IconDropdownMenu
 import ui.components.IconDropdownMenuEntry
 import ui.components.animateDraggedCardLift
 import ui.components.draggedCardLift
+import ui.components.toDropdownItems
 import kotlin.math.floor
 import kotlin.math.roundToInt
 
@@ -103,6 +125,8 @@ private val ProxyServerListGroupTabSpacing = 8.dp
 // Compact (multi-column) cards fit a two-line title, a 2dp gap and the protocol/latency row.
 private val ProxyServerListCompactCardHeight = 80.dp
 private val ProxyServerListCompactCardPadding = 10.dp
+private val ProxyServerTestRowHeight = 24.dp
+private val ProxyServerChipShape = RoundedCornerShape(8.dp)
 internal val ProxyServerListFloatingToolbarReservedBottomPadding =
     ProxyServerListFloatingToolbarButtonSize +
         ProxyServerListFloatingToolbarVerticalPadding +
@@ -249,7 +273,7 @@ internal fun ProxyServerListAddMenu(
     onAction: (ProxyServerListAddAction) -> Unit,
 ) {
     IconDropdownMenu(
-        imageVector = MiuixIcons.Add,
+        symbol = MiuixIcons.Symbol.Add,
         contentDescription = stringResource(R.string.proxy_server_list_add),
         entries = proxyServerListAddMenuEntries(),
         onAction = onAction,
@@ -260,42 +284,26 @@ internal fun ProxyServerListAddMenu(
 internal fun ProxyServerListToolsMenu(
     layout: Int,
     sort: Int,
+    selectionOnly: Boolean,
     onAction: (ProxyServerListToolAction) -> Unit,
 ) {
     IconDropdownMenu(
-        imageVector = MiuixIcons.More,
-        contentDescription = stringResource(R.string.proxy_server_list_more),
-        entries = proxyServerListToolMenuEntries(layout = layout, sort = sort),
+        symbol = MiuixIcons.Symbol.More,
+        contentDescription = stringResource(R.string.common_more_actions),
+        entries = if (selectionOnly) {
+            proxyServerSelectionMenuEntries(layout = null, sort = sort)
+        } else {
+            proxyServerListToolMenuEntries(layout, sort)
+        },
         onAction = onAction,
     )
 }
 
 @Composable
-internal fun ProxyServerListSearchBar(
-    searchValue: String,
-    onSearchValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SearchBar(
-        modifier = modifier,
-        inputField = {
-            InputField(
-                query = searchValue,
-                onQueryChange = onSearchValueChange,
-                onSearch = {},
-                expanded = false,
-                onExpandedChange = {},
-                label = stringResource(R.string.proxy_server_list_search_label),
-            )
-        },
-        expanded = false,
-        onExpandedChange = {},
-    ) {}
-}
-
-@Composable
 internal fun ProxyServerListItemCard(
     latency: String,
+    testing: Boolean,
+    onTest: () -> Unit,
     displayText: ProxyServerListItemDisplayText,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -313,6 +321,8 @@ internal fun ProxyServerListItemCard(
     if (compact) {
         ProxyServerListCompactItemCard(
             latencyText = latencyText,
+            testing = testing,
+            onTest = onTest,
             displayText = displayText,
             selected = selected,
             onSelect = onSelect,
@@ -436,21 +446,21 @@ private fun ProxyServerListExpandedItemCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 IconDropdownMenu(
-                    imageVector = MiuixIcons.Copy,
+                    symbol = MiuixIcons.Symbol.Copy,
                     contentDescription = stringResource(R.string.common_share),
                     entries = proxyServerListCopyMenuEntries(copyActions),
                     onAction = onCopyAction,
                 )
                 IconButton(onClick = onEdit) {
                     Icon(
-                        imageVector = MiuixIcons.Edit,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Edit),
                         contentDescription = stringResource(R.string.common_edit),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
                 }
                 IconButton(onClick = onDelete) {
                     Icon(
-                        imageVector = MiuixIcons.Delete,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                         contentDescription = stringResource(R.string.common_delete),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
@@ -463,6 +473,8 @@ private fun ProxyServerListExpandedItemCard(
 @Composable
 private fun ProxyServerListCompactItemCard(
     latencyText: String,
+    testing: Boolean,
+    onTest: () -> Unit,
     displayText: ProxyServerListItemDisplayText,
     selected: Boolean,
     onSelect: () -> Unit,
@@ -474,7 +486,7 @@ private fun ProxyServerListCompactItemCard(
     isDragging: Boolean,
     dragModifier: Modifier,
 ) {
-    var showActionMenu by remember { mutableStateOf(false) }
+    val actionMenu = remember { MenuPopupState() }
     var actionMenuOffset by remember { mutableStateOf(IntOffset.Zero) }
     val hapticFeedback = LocalHapticFeedback.current
     val dragLift = animateDraggedCardLift(isDragging, label = "proxyServerCompactDrag")
@@ -482,89 +494,124 @@ private fun ProxyServerListCompactItemCard(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(ProxyServerListCompactCardHeight)
             .draggedCardLift(dragLift)
-            .then(dragModifier),
+            .then(dragModifier)
+            .pointerInput(Unit) {
+                // Both touch targets open the same menu at the original press position.
+                awaitEachGesture {
+                    actionMenuOffset = awaitFirstDown(pass = PointerEventPass.Initial).position.round()
+                }
+            },
     ) {
-        Card(
-            modifier = Modifier
-                .matchParentSize()
-                .pointerInput(onSelect) {
-                    detectTapGestures(
-                        onTap = { onSelect() },
-                        onLongPress = { offset ->
-                            actionMenuOffset = IntOffset(
-                                x = offset.x.roundToInt(),
-                                y = offset.y.roundToInt(),
-                            )
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                            showActionMenu = true
-                        },
-                    )
-                },
-            colors = CardDefaults.defaultColors(
+        ProxyServerCompactCard(
+            displayText = displayText,
+            latencyText = latencyText,
+            selected = selected,
+            onSelect = onSelect,
+            testing = testing,
+            onTest = onTest,
+            onLongPress = {
+                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                actionMenu.open()
+            },
+        )
+        if (actionMenu.mounted) {
+            val anchor = rememberGlassPopupAnchor()
+            // Keep the radius constant so the closing spring can't overshoot below zero.
+            Box(
+                Modifier
+                    .offset { actionMenuOffset }
+                    .size(1.dp)
+                    .glassPopupAnchor(anchor, cornerRadius = GlassPopupDefaults.CornerRadius),
+            )
+            val entries = proxyServerListCardMenuEntries(copyActions, onCopyAction, onEdit, onDelete)
+            MenuPopup(actionMenu) {
+                GlassIconDropdownMenu(
+                    show = actionMenu.expanded,
+                    onDismissRequest = actionMenu::dismiss,
+                    modifier = actionMenu.surfaceModifier,
+                    anchor = anchor,
+                    anchorContent = {},
+                    entries = entries,
+                    backdrop = LocalPageBackdrop.current,
+                    visuals = menuPopupVisuals(),
+                    horizontalAlignment = Alignment.Start,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ProxyServerCompactCard(
+    displayText: ProxyServerListItemDisplayText,
+    latencyText: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    testing: Boolean,
+    onTest: () -> Unit,
+    modifier: Modifier = Modifier,
+    // Consume holds in the selection sheet without selecting or testing on release.
+    onLongPress: () -> Unit = {},
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(ProxyServerListCompactCardHeight)
+            .semantics {
+                isTraversalGroup = true
+                this.selected = selected
+            }
+            // Clip the press indication and the background to the same MIUIX card outline.
+            .squircleSurface(
                 color = if (selected) {
                     MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
                 } else {
                     MiuixTheme.colorScheme.surface
                 },
-            ),
-            insideMargin = PaddingValues(ProxyServerListCompactCardPadding),
-        ) {
-            Column(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = displayText.title,
-                    fontSize = 13.sp,
-                    lineHeight = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MiuixTheme.colorScheme.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 2.dp, bottom = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ProtocolChip(
-                        text = displayText.protocol.displayProxyServerProtocolName(compact = true),
-                        modifier = Modifier.weight(1f, fill = false),
-                        compact = true,
-                        selected = selected,
-                    )
-                    if (latencyText.isNotEmpty()) {
-                        Text(
-                            text = latencyText,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = proxyServerLatencyColor(latencyText),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-        if (showActionMenu) {
-            Box(
-                modifier = Modifier
-                    .offset { actionMenuOffset }
-                    .size(1.dp),
-            ) {
-                ProxyServerListCardActionMenu(
-                    show = true,
-                    copyActions = copyActions,
-                    onCopyAction = onCopyAction,
-                    onEdit = onEdit,
-                    onDelete = onDelete,
-                    onDismissRequest = { showActionMenu = false },
-                )
-            }
+                cornerRadius = CardDefaults.CornerRadius,
+            )
+            .combinedClickable(
+                onClick = onSelect,
+                onLongClick = onLongPress,
+                hapticFeedbackEnabled = false,
+            )
+            .padding(ProxyServerListCompactCardPadding),
+    ) {
+        Text(
+            text = displayText.title,
+            modifier = Modifier.weight(1f),
+            fontSize = 13.sp,
+            lineHeight = 17.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MiuixTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        ProxyServerProtocolRow(testing, onTest, onLongPress) {
+            ProtocolChip(
+                text = displayText.protocol.displayProxyServerProtocolName(compact = true),
+                modifier = Modifier.weight(1f).wrapContentWidth(Alignment.Start),
+                compact = true,
+                selected = selected,
+            )
+            Text(
+                text = when {
+                    testing -> stringResource(R.string.proxy_server_list_testing)
+                    latencyText.isEmpty() -> stringResource(R.string.proxy_server_list_not_tested)
+                    else -> latencyText
+                },
+                modifier = Modifier.padding(end = 8.dp),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (testing || latencyText.isEmpty()) {
+                    MiuixTheme.colorScheme.onSurfaceVariantSummary
+                } else {
+                    proxyServerLatencyColor(latencyText)
+                },
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -575,7 +622,6 @@ private fun proxyServerListCopyMenuEntries(
 ): List<IconDropdownMenuEntry<ProxyServerListCopyAction>> {
     return actions.map { action ->
         IconDropdownMenuEntry(
-            key = action,
             title = when (action) {
                 ProxyServerListCopyAction.QrCode -> stringResource(R.string.proxy_server_copy_qr_code)
                 ProxyServerListCopyAction.Url -> stringResource(R.string.proxy_server_copy_url)
@@ -587,76 +633,37 @@ private fun proxyServerListCopyMenuEntries(
 }
 
 @Composable
-private fun ProxyServerListCardActionMenu(
-    show: Boolean,
+private fun proxyServerListCardMenuEntries(
     copyActions: List<ProxyServerListCopyAction>,
     onCopyAction: (ProxyServerListCopyAction) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    onDismissRequest: () -> Unit,
-) {
+): List<DropdownEntry> {
     val hapticFeedback = LocalHapticFeedback.current
-
-    WindowCascadingListPopup(
-        show = show,
-        entries = listOf(
-            DropdownEntry(
-                items = listOf(
-                    DropdownItem(
-                        text = stringResource(R.string.common_share),
-                        children = proxyServerListCardCopyMenuItems(
-                            copyActions = copyActions,
-                            hapticFeedback = hapticFeedback,
-                            onDismissRequest = onDismissRequest,
-                            onCopyAction = onCopyAction,
-                        ),
-                    ),
-                    DropdownItem(
-                        text = stringResource(R.string.common_edit),
-                        onClick = {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                            onDismissRequest()
-                            onEdit()
-                        },
-                    ),
-                    DropdownItem(
-                        text = stringResource(R.string.common_delete),
-                        onClick = {
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                            onDismissRequest()
-                            onDelete()
-                        },
-                    ),
+    return listOf(
+        DropdownEntry(
+            items = listOf(
+                DropdownItem(
+                    text = stringResource(R.string.common_share),
+                    children = proxyServerListCopyMenuEntries(copyActions).toDropdownItems(hapticFeedback, onCopyAction),
+                ),
+                DropdownItem(
+                    text = stringResource(R.string.common_edit),
+                    onClick = {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onEdit()
+                    },
+                ),
+                DropdownItem(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onDelete()
+                    },
                 ),
             ),
         ),
-        popupPositionProvider = ListPopupDefaults.DropdownPositionProvider,
-        alignment = PopupPositionProvider.Align.Start,
-        onDismissRequest = onDismissRequest,
     )
-}
-
-@Composable
-private fun proxyServerListCardCopyMenuItems(
-    copyActions: List<ProxyServerListCopyAction>,
-    hapticFeedback: androidx.compose.ui.hapticfeedback.HapticFeedback,
-    onDismissRequest: () -> Unit,
-    onCopyAction: (ProxyServerListCopyAction) -> Unit,
-): List<DropdownItem> {
-    return copyActions.map { action ->
-        DropdownItem(
-            text = when (action) {
-                ProxyServerListCopyAction.QrCode -> stringResource(R.string.proxy_server_copy_qr_code)
-                ProxyServerListCopyAction.Url -> stringResource(R.string.proxy_server_copy_url)
-                ProxyServerListCopyAction.FullJson -> stringResource(R.string.proxy_server_copy_full_json)
-            },
-            onClick = {
-                hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                onDismissRequest()
-                onCopyAction(action)
-            },
-        )
-    }
 }
 
 @Composable
@@ -696,7 +703,7 @@ internal fun ProxyServerListFloatingToolbar(
                     ) {
                         Icon(
                             modifier = Modifier.size(26.dp),
-                            imageVector = MiuixIcons.Stopwatch,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Stopwatch),
                             contentDescription = stringResource(R.string.proxy_server_list_real_connection_test),
                             tint = MiuixTheme.colorScheme.onPrimary,
                         )
@@ -712,7 +719,7 @@ internal fun ProxyServerListFloatingToolbar(
                 ) {
                     Icon(
                         modifier = Modifier.size(26.dp),
-                        imageVector = if (running) MiuixIcons.Pause else MiuixIcons.Play,
+                        painter = rememberSymbolPainter(if (running) MiuixIcons.Symbol.Pause else MiuixIcons.Symbol.Play),
                         contentDescription = if (running) {
                             stringResource(R.string.proxy_server_list_stop_proxy)
                         } else {
@@ -764,21 +771,57 @@ private fun proxyServerLatencyColor(text: String): Color {
 }
 
 @Composable
+private fun ProxyServerProtocolRow(
+    testing: Boolean,
+    onTest: () -> Unit,
+    onLongPress: () -> Unit,
+    content: @Composable RowScope.() -> Unit,
+) {
+    // Keep the test target inside the row. The surrounding card padding selects the node.
+    val viewConfiguration = LocalViewConfiguration.current
+    val rowViewConfiguration = remember(viewConfiguration) {
+        object : ViewConfiguration by viewConfiguration {
+            override val minimumTouchTargetSize = DpSize(ProxyServerTestRowHeight, ProxyServerTestRowHeight)
+        }
+    }
+    val interactionSource = remember { MutableInteractionSource() }
+    CompositionLocalProvider(LocalViewConfiguration provides rowViewConfiguration) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(ProxyServerTestRowHeight)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClickLabel = stringResource(R.string.proxy_server_list_real_connection_test),
+                    onClick = { if (!testing) onTest() },
+                    onLongClick = onLongPress,
+                    hapticFeedbackEnabled = false,
+                )
+                .wrapContentHeight()
+                .clip(ProxyServerChipShape)
+                .indication(interactionSource, LocalIndication.current),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            content = content,
+        )
+    }
+}
+
+@Composable
 private fun ProtocolChip(
     text: String,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     selected: Boolean = false,
 ) {
+    val color = MiuixTheme.colorScheme.primary
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
             .background(
-                if (selected) {
-                    MiuixTheme.colorScheme.primary
-                } else {
-                    MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
-                },
+                color = if (selected) color else color.copy(alpha = 0.14f),
+                shape = ProxyServerChipShape,
             )
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
@@ -786,11 +829,7 @@ private fun ProtocolChip(
             text = text,
             fontSize = if (compact) 10.sp else 12.sp,
             fontWeight = FontWeight.Medium,
-            color = if (selected) {
-                MiuixTheme.colorScheme.onPrimary
-            } else {
-                MiuixTheme.colorScheme.primary
-            },
+            color = if (selected) MiuixTheme.colorScheme.onPrimary else color,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -799,44 +838,32 @@ private fun ProtocolChip(
 
 @Composable
 private fun proxyServerListAddMenuEntries() = listOf(
-    proxyServerListAddMenuEntry(stringResource(R.string.proxy_server_list_scan_qr_code), ProxyServerListAddAction.ScanQrCode),
-    proxyServerListAddMenuEntry(stringResource(R.string.common_import_from_clipboard), ProxyServerListAddAction.Clipboard),
-    proxyServerListAddMenuEntry(stringResource(R.string.proxy_server_list_import_file), ProxyServerListAddAction.File),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_scan_qr_code), ProxyServerListAddAction.ScanQrCode),
+    IconDropdownMenuEntry(stringResource(R.string.common_import_from_clipboard), ProxyServerListAddAction.Clipboard),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_import_file), ProxyServerListAddAction.File),
     IconDropdownMenuEntry(
-        key = "manual_input",
         title = stringResource(R.string.proxy_server_list_manual_input),
         children = proxyServerListManualInputMenuEntries(),
     ),
-    proxyServerListAddMenuEntry(
+    IconDropdownMenuEntry(
         stringResource(R.string.proxy_server_list_add_strategy_group),
         ProxyServerListAddAction.StrategyGroup,
     ),
-    proxyServerListAddMenuEntry(stringResource(R.string.proxy_server_list_add_chain_proxy), ProxyServerListAddAction.ChainProxy),
-    proxyServerListAddMenuEntry(stringResource(R.string.proxy_server_list_add_custom), ProxyServerListAddAction.Custom),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_chain_proxy), ProxyServerListAddAction.ChainProxy),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_custom), ProxyServerListAddAction.Custom),
 )
 
 @Composable
 private fun proxyServerListManualInputMenuEntries() = listOf(
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_http), ProxyServerListAddAction.HTTP),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_vmess), ProxyServerListAddAction.VMess),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_vless), ProxyServerListAddAction.VLESS),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_trojan), ProxyServerListAddAction.Trojan),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_shadowsocks), ProxyServerListAddAction.Shadowsocks),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_socks), ProxyServerListAddAction.Socks),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_hysteria2), ProxyServerListAddAction.Hysteria2),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_wireguard), ProxyServerListAddAction.Wireguard),
-    ProxyServerListMenuEntry(stringResource(R.string.proxy_server_list_add_masque), ProxyServerListAddAction.Masque),
-).map { entry ->
-    proxyServerListAddMenuEntry(entry.title, entry.action)
-}
-
-private fun proxyServerListAddMenuEntry(
-    title: String,
-    action: ProxyServerListAddAction,
-) = IconDropdownMenuEntry(
-    key = action,
-    title = title,
-    action = action,
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_http), ProxyServerListAddAction.HTTP),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_vmess), ProxyServerListAddAction.VMess),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_vless), ProxyServerListAddAction.VLESS),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_trojan), ProxyServerListAddAction.Trojan),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_shadowsocks), ProxyServerListAddAction.Shadowsocks),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_socks), ProxyServerListAddAction.Socks),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_hysteria2), ProxyServerListAddAction.Hysteria2),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_wireguard), ProxyServerListAddAction.Wireguard),
+    IconDropdownMenuEntry(stringResource(R.string.proxy_server_list_add_masque), ProxyServerListAddAction.Masque),
 )
 
 @Composable
@@ -844,86 +871,31 @@ private fun proxyServerListToolMenuEntries(
     layout: Int,
     sort: Int,
 ): List<IconDropdownMenuEntry<ProxyServerListToolAction>> = listOf(
-    proxyServerListToolMenuEntry(
+    IconDropdownMenuEntry(
         stringResource(R.string.proxy_server_list_restart_service),
         ProxyServerListToolAction.RestartService,
     ),
-    proxyServerListToolMenuEntry(
+    IconDropdownMenuEntry(
         stringResource(R.string.proxy_server_list_update_subscriptions),
         ProxyServerListToolAction.UpdateSubscriptions,
     ),
-    proxyServerListToolMenuEntry(
-        stringResource(R.string.proxy_server_list_latency_test),
-        ProxyServerListToolAction.TestLatency,
-    ),
-    proxyServerListToolMenuEntry(
-        stringResource(R.string.proxy_server_list_real_connection_test),
-        ProxyServerListToolAction.TestRealConnection,
-    ),
+) + proxyServerSelectionMenuEntries(layout, sort) + listOf(
     IconDropdownMenuEntry(
-        key = "layout",
-        title = stringResource(R.string.proxy_server_list_option_layout),
-        children = listOf(
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_layout_auto),
-                action = ProxyServerListToolAction.SetLayoutAuto,
-                selected = layout == ProxyServerListLayoutAuto,
-            ),
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_layout_single),
-                action = ProxyServerListToolAction.SetLayoutSingle,
-                selected = layout == ProxyServerListLayoutSingle,
-            ),
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_layout_double),
-                action = ProxyServerListToolAction.SetLayoutDouble,
-                selected = layout == ProxyServerListLayoutDouble,
-            ),
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_layout_multiple),
-                action = ProxyServerListToolAction.SetLayoutMultiple,
-                selected = layout == ProxyServerListLayoutMultiple,
-            ),
-        ),
-    ),
-    IconDropdownMenuEntry(
-        key = "sort",
-        title = stringResource(R.string.proxy_server_list_option_sort),
-        children = listOf(
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_sort_default),
-                action = ProxyServerListToolAction.SetSortDefault,
-                selected = sort == ProxyServerListSortDefault,
-            ),
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_sort_name),
-                action = ProxyServerListToolAction.SetSortName,
-                selected = sort == ProxyServerListSortName,
-            ),
-            proxyServerListToolMenuEntry(
-                title = stringResource(R.string.proxy_server_list_option_sort_latency),
-                action = ProxyServerListToolAction.SetSortLatency,
-                selected = sort == ProxyServerListSortLatency,
-            ),
-        ),
-    ),
-    proxyServerListToolMenuEntry(
         stringResource(R.string.proxy_server_list_copy_all_urls),
         ProxyServerListToolAction.CopyAllUrls,
     ),
     IconDropdownMenuEntry(
-        key = "delete_proxy_servers",
         title = stringResource(R.string.proxy_server_list_delete_proxy_servers),
         children = listOf(
-            proxyServerListToolMenuEntry(
+            IconDropdownMenuEntry(
                 stringResource(R.string.proxy_server_list_delete_duplicates),
                 ProxyServerListToolAction.DeleteDuplicateServers,
             ),
-            proxyServerListToolMenuEntry(
+            IconDropdownMenuEntry(
                 stringResource(R.string.proxy_server_list_delete_invalid),
                 ProxyServerListToolAction.DeleteInvalidServers,
             ),
-            proxyServerListToolMenuEntry(
+            IconDropdownMenuEntry(
                 stringResource(R.string.proxy_server_list_delete_all),
                 ProxyServerListToolAction.DeleteAllServers,
             ),
@@ -931,13 +903,62 @@ private fun proxyServerListToolMenuEntries(
     ),
 )
 
-private fun proxyServerListToolMenuEntry(
-    title: String,
-    action: ProxyServerListToolAction,
-    selected: Boolean = false,
-) = IconDropdownMenuEntry(
-    key = action,
-    title = title,
-    action = action,
-    selected = selected,
+@Composable
+private fun proxyServerSelectionMenuEntries(
+    layout: Int?,
+    sort: Int,
+): List<IconDropdownMenuEntry<ProxyServerListToolAction>> = listOfNotNull(
+    IconDropdownMenuEntry(
+        stringResource(R.string.proxy_server_list_latency_test),
+        ProxyServerListToolAction.TestLatency,
+    ),
+    IconDropdownMenuEntry(
+        stringResource(R.string.proxy_server_list_real_connection_test),
+        ProxyServerListToolAction.TestRealConnection,
+    ),
+    if (layout == null) null else IconDropdownMenuEntry(
+        title = stringResource(R.string.proxy_server_list_option_layout),
+        children = listOf(
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_layout_auto),
+                action = ProxyServerListToolAction.SetLayoutAuto,
+                selected = layout == ProxyServerListLayoutAuto,
+            ),
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_layout_single),
+                action = ProxyServerListToolAction.SetLayoutSingle,
+                selected = layout == ProxyServerListLayoutSingle,
+            ),
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_layout_double),
+                action = ProxyServerListToolAction.SetLayoutDouble,
+                selected = layout == ProxyServerListLayoutDouble,
+            ),
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_layout_multiple),
+                action = ProxyServerListToolAction.SetLayoutMultiple,
+                selected = layout == ProxyServerListLayoutMultiple,
+            ),
+        ),
+    ),
+    IconDropdownMenuEntry(
+        title = stringResource(R.string.proxy_server_list_option_sort),
+        children = listOf(
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_sort_default),
+                action = ProxyServerListToolAction.SetSortDefault,
+                selected = sort == ProxyServerListSortDefault,
+            ),
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_sort_name),
+                action = ProxyServerListToolAction.SetSortName,
+                selected = sort == ProxyServerListSortName,
+            ),
+            IconDropdownMenuEntry(
+                title = stringResource(R.string.proxy_server_list_option_sort_latency),
+                action = ProxyServerListToolAction.SetSortLatency,
+                selected = sort == ProxyServerListSortLatency,
+            ),
+        ),
+    ),
 )

@@ -15,7 +15,7 @@ import app.R
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import ui.clipboard.ClipboardImportMode
 
 @Composable
@@ -26,7 +26,7 @@ internal fun ImportModeDialog(
     onDismissRequest: () -> Unit,
     onModeSelected: (ClipboardImportMode) -> Unit,
 ) {
-    WindowDialog(
+    OverlayDialog(
         show = show,
         title = title,
         onDismissRequest = onDismissRequest,

@@ -11,6 +11,7 @@ import app.SubscriptionGroupState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.ui.layout.onSizeChanged
@@ -34,6 +35,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -65,17 +67,20 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.Copy
-import top.yukonga.miuix.kmp.icon.extended.Delete
-import top.yukonga.miuix.kmp.icon.extended.Edit
-import top.yukonga.miuix.kmp.icon.extended.Refresh
+import top.yukonga.miuix.kmp.icon.symbol.Copy
+import top.yukonga.miuix.kmp.icon.symbol.Delete
+import top.yukonga.miuix.kmp.icon.symbol.Edit
+import top.yukonga.miuix.kmp.icon.symbol.Refresh
 import top.yukonga.miuix.kmp.preference.SwitchPreference
-import top.yukonga.miuix.kmp.preference.WindowSpinnerPreference
+import ui.components.DeferredDropdownPreference
+import ui.layout.PopupLayer
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import features.proxy.server.display.displayName
 import features.proxy.server.display.displayNameById
 import features.proxy.server.display.displayNameWithGroup
+import ui.components.AnimatedFieldMessage
 import ui.components.AnimatedFoldDialog
 import ui.components.AsteriskNoWrapTextField
 import ui.components.IconDropdownMenu
@@ -282,7 +287,7 @@ internal fun SubscriptionGroupEditorDialog(
                     AnimatedVisibility(
                         visible = hasSubscription,
                         enter = fadeIn() + expandVertically(),
-                        exit = shrinkVertically(),
+                        exit = shrinkVertically() + fadeOut(),
                     ) {
                         Column {
                             TextField(
@@ -292,17 +297,20 @@ internal fun SubscriptionGroupEditorDialog(
                                 },
                                 label = stringResource(R.string.subscription_alias_filter),
                                 lineLimits = TextFieldLineLimits.SingleLine,
-                                modifier = Modifier.padding(bottom = if (validAliasFilter) 12.dp else 4.dp)
+                                modifier = Modifier.padding(bottom = 4.dp)
                                     .keepSubscriptionFieldVisible(viewportHeight),
                             )
-                            if (!validAliasFilter) {
+                            AnimatedFieldMessage(
+                                stringResource(R.string.common_error_invalid_regex).takeUnless { validAliasFilter },
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.subscription_alias_filter_invalid),
+                                    text = it,
                                     color = MiuixTheme.colorScheme.error,
                                     fontSize = 13.sp,
-                                    modifier = Modifier.padding(start = 12.dp, bottom = 12.dp),
+                                    modifier = Modifier.padding(start = 12.dp, bottom = 4.dp),
                                 )
                             }
+                            Spacer(Modifier.height(8.dp))
                             TextField(
                                 state = rememberTextFieldState(initialText = ageSecretKey),
                                 inputTransformation = InputTransformation {
@@ -321,14 +329,16 @@ internal fun SubscriptionGroupEditorDialog(
                                 maxLines = 5,
                                 modifier = Modifier.padding(bottom = 12.dp).keepSubscriptionFieldVisible(viewportHeight),
                             )
-                            if (requestHeaders == null) {
+                            AnimatedFieldMessage(
+                                stringResource(R.string.subscription_request_headers_invalid).takeIf { requestHeaders == null },
+                            ) {
                                 Text(
-                                    text = stringResource(R.string.subscription_request_headers_invalid),
+                                    text = it,
                                     color = MiuixTheme.colorScheme.error,
                                     modifier = Modifier.padding(bottom = 12.dp),
                                 )
                             }
-                            WindowSpinnerPreference(
+                            DeferredDropdownPreference(
                                 title = stringResource(R.string.subscription_user_agent),
                                 summary = resolvedUserAgent,
                                 items = userAgentItems,
@@ -373,7 +383,7 @@ internal fun SubscriptionGroupEditorDialog(
                     AnimatedVisibility(
                         visible = hasSubscription,
                         enter = expandVertically(),
-                        exit = shrinkVertically(),
+                        exit = shrinkVertically() + fadeOut(),
                     ) {
                         Column {
                             SwitchPreference(
@@ -435,8 +445,8 @@ private fun SubscriptionGroupProxyPicker(
     val unavailable = selected != null && selected !in choices
     val ids = listOf(null) + choices.keys + listOfNotNull(selected.takeIf { unavailable })
     val notSpecified = stringResource(R.string.subscription_group_proxy_not_specified)
-    val unavailableLabel = stringResource(R.string.subscription_group_proxy_unavailable)
-    WindowSpinnerPreference(
+    val unavailableLabel = stringResource(R.string.common_unavailable)
+    DeferredDropdownPreference(
         title = title,
         items = ids.map { id ->
             DropdownItem(text = if (id == null) notSpecified else choices[id] ?: unavailableLabel)
@@ -480,8 +490,12 @@ private fun SubscriptionEditorContainer(
             )
         }
     } else {
-        WindowDialog(show = show, title = title, onDismissRequest = onDismissRequest) {
-            content()
+        OverlayDialog(
+            show = show,
+            title = title,
+            onDismissRequest = onDismissRequest,
+        ) {
+            PopupLayer(content = content)
         }
     }
 }
@@ -685,7 +699,7 @@ internal fun SubscriptionGroupCard(
             if (onUpdate != null) {
                 IconButton(onClick = onUpdate) {
                     Icon(
-                        imageVector = MiuixIcons.Refresh,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
                         contentDescription = stringResource(R.string.subscription_update_group),
                         tint = MiuixTheme.colorScheme.onSurface,
                     )
@@ -693,7 +707,7 @@ internal fun SubscriptionGroupCard(
             }
             if (shareActions.isNotEmpty()) {
                 IconDropdownMenu(
-                    imageVector = MiuixIcons.Copy,
+                    symbol = MiuixIcons.Symbol.Copy,
                     contentDescription = stringResource(R.string.subscription_share_group),
                     entries = subscriptionGroupShareMenuEntries(shareActions),
                     onAction = onShareAction,
@@ -701,7 +715,7 @@ internal fun SubscriptionGroupCard(
             }
             IconButton(onClick = onEdit, enabled = editEnabled) {
                 Icon(
-                    imageVector = MiuixIcons.Edit,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Edit),
                     contentDescription = stringResource(R.string.subscription_edit_group),
                     tint = if (editEnabled) MiuixTheme.colorScheme.onSurface
                     else MiuixTheme.colorScheme.disabledOnSecondaryVariant,
@@ -712,7 +726,7 @@ internal fun SubscriptionGroupCard(
                 enabled = !group.builtIn && deleteEnabled,
             ) {
                 Icon(
-                    imageVector = MiuixIcons.Delete,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
                     contentDescription = stringResource(R.string.subscription_delete_group),
                     tint = if (group.builtIn || !deleteEnabled) {
                         MiuixTheme.colorScheme.disabledOnSecondaryVariant
@@ -731,7 +745,6 @@ private fun subscriptionGroupShareMenuEntries(
 ): List<IconDropdownMenuEntry<SubscriptionGroupShareAction>> {
     return actions.map { action ->
         IconDropdownMenuEntry(
-            key = action,
             title = when (action) {
                 SubscriptionGroupShareAction.SubscriptionQrCode -> stringResource(R.string.subscription_share_qr_code)
                 SubscriptionGroupShareAction.SubscriptionUrl -> stringResource(R.string.subscription_share_url)

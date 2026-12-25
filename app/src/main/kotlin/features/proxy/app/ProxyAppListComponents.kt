@@ -19,6 +19,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -41,30 +46,23 @@ import androidx.compose.ui.res.stringResource
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
-import top.yukonga.miuix.kmp.basic.InputField
-import top.yukonga.miuix.kmp.basic.SearchBar
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.basic.TabRowWithContour
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.More
-import top.yukonga.miuix.kmp.icon.extended.Tune
+import top.yukonga.miuix.kmp.icon.symbol.More
+import top.yukonga.miuix.kmp.icon.symbol.Tune
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import features.proxy.app.model.AppPackageEntry
 import features.proxy.app.model.ProxyAppIconRequest
 import features.proxy.app.model.ProxyAppListUserSpaceTabUi
 import ui.text.formatTemplate
 import features.proxy.app.model.name
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import top.yukonga.miuix.kmp.basic.DropdownImpl
-import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
-import top.yukonga.miuix.kmp.basic.ListPopupColumn
-import top.yukonga.miuix.kmp.basic.ListPopupDefaults
-import top.yukonga.miuix.kmp.basic.PopupPositionProvider
-import top.yukonga.miuix.kmp.window.WindowListPopup
+import top.yukonga.miuix.kmp.glass.GlassPopupItem
+import top.yukonga.miuix.kmp.glass.GlassTransformPopup
+import ui.components.MenuButton
+import ui.components.menuPopupVisuals
+import ui.layout.LocalPageBackdrop
 import ui.components.IconDropdownMenu
 import ui.components.IconDropdownMenuEntry
 
@@ -114,42 +112,35 @@ internal fun ProxyAppListMoreActionsMenu(
     onAction: (ProxyAppListMoreAction) -> Unit,
 ) {
     IconDropdownMenu(
-        imageVector = MiuixIcons.More,
-        contentDescription = stringResource(R.string.proxy_app_list_more_actions),
+        symbol = MiuixIcons.Symbol.More,
+        contentDescription = stringResource(R.string.common_more_actions),
         entries = listOf(
             IconDropdownMenuEntry(
-                key = "show-system-apps",
                 title = stringResource(R.string.proxy_app_list_show_system_apps),
                 selected = showSystemApps,
                 action = ProxyAppListMoreAction.ToggleSystemApps,
             ),
             IconDropdownMenuEntry(
-                key = "scan-china-apps",
                 title = stringResource(R.string.proxy_app_list_scan_china_apps),
                 action = ProxyAppListMoreAction.ScanChinaApps,
             ),
             IconDropdownMenuEntry(
-                key = "invert-selection",
                 title = stringResource(R.string.proxy_app_list_invert_selection),
                 action = ProxyAppListMoreAction.InvertSelection,
             ),
             IconDropdownMenuEntry(
-                key = "clear-selection",
                 title = stringResource(R.string.proxy_app_list_clear_selection),
                 action = ProxyAppListMoreAction.ClearSelection,
             ),
             IconDropdownMenuEntry(
-                key = "import-clipboard",
                 title = stringResource(R.string.common_import_from_clipboard),
                 action = ProxyAppListMoreAction.ImportClipboard,
             ),
             IconDropdownMenuEntry(
-                key = "export-clipboard",
                 title = stringResource(R.string.common_export_to_clipboard),
                 action = ProxyAppListMoreAction.ExportClipboard,
             ),
             IconDropdownMenuEntry(
-                key = "help",
                 title = stringResource(R.string.proxy_app_list_help),
                 action = ProxyAppListMoreAction.Help,
             ),
@@ -165,50 +156,37 @@ internal fun ProxyAppListModeMenu(
     requiresGlobalProxyAppMode: Boolean,
     onSelectedIndexChange: (Int) -> Unit,
 ) {
-    val showPopup = remember { mutableStateOf(false) }
-    val holdDown = remember { mutableStateOf(false) }
     val hapticFeedback = LocalHapticFeedback.current
-    IconButton(
-        onClick = {
-            showPopup.value = true
-            holdDown.value = true
-        },
-        holdDownState = holdDown.value,
-    ) {
-        Icon(
-            imageVector = MiuixIcons.Tune,
-            contentDescription = stringResource(R.string.proxy_app_list_mode),
-            tint = MiuixTheme.colorScheme.onBackground,
-        )
-    }
-    WindowListPopup(
-        show = showPopup.value,
-        popupPositionProvider = ListPopupDefaults.ContextMenuPositionProvider,
-        alignment = PopupPositionProvider.Align.TopEnd,
-        onDismissRequest = { showPopup.value = false },
-        onDismissFinished = { holdDown.value = false },
-    ) {
-        ListPopupColumn {
+    MenuButton(
+        symbol = MiuixIcons.Symbol.Tune,
+        contentDescription = stringResource(R.string.proxy_app_list_mode),
+    ) { popup, anchor, icon ->
+        // MenuButton mounts on demand. Start closed so MIUIX can animate from the icon.
+        var ready by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) { ready = true }
+        GlassTransformPopup(
+            show = ready && popup.expanded,
+            onDismissRequest = popup::dismiss,
+            modifier = popup.surfaceModifier,
+            anchor = anchor,
+            anchorContent = icon,
+            backdrop = LocalPageBackdrop.current,
+            visuals = menuPopupVisuals(),
+        ) {
             modes.forEachIndexed { index, mode ->
                 // Keep unavailable modes tappable so an attempt can show a brief tip.
-                Box(
+                GlassPopupItem(
+                    text = mode,
+                    selected = selectedIndex == index,
                     modifier = Modifier.graphicsLayer {
                         alpha = if (requiresGlobalProxyAppMode && index != ProxyAppListModeGlobal) 0.38f else 1f
                     },
-                    propagateMinConstraints = true,
-                ) {
-                    DropdownImpl(
-                        text = mode,
-                        optionSize = modes.size,
-                        isSelected = selectedIndex == index,
-                        index = index,
-                        onSelectedIndexChange = { selected ->
-                            showPopup.value = false
-                            hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
-                            onSelectedIndexChange(selected)
-                        },
-                    )
-                }
+                    onClick = {
+                        popup.dismiss()
+                        hapticFeedback.performHapticFeedback(HapticFeedbackType.Confirm)
+                        onSelectedIndexChange(index)
+                    },
+                )
             }
         }
     }
@@ -300,29 +278,6 @@ internal fun ProxyAppListItemCard(
             )
         }
     }
-}
-
-@Composable
-internal fun ProxyAppListSearchBar(
-    searchValue: String,
-    onSearchValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    SearchBar(
-        modifier = modifier,
-        inputField = {
-            InputField(
-                query = searchValue,
-                onQueryChange = onSearchValueChange,
-                onSearch = {},
-                expanded = false,
-                onExpandedChange = {},
-                label = stringResource(R.string.proxy_app_list_search_label),
-            )
-        },
-        expanded = false,
-        onExpandedChange = {},
-    ) {}
 }
 
 @Composable

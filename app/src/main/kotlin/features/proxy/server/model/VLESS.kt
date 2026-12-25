@@ -42,21 +42,22 @@ data class VLESS(
                 if (!usesXdrive) putIfNotBlank("flow", flow)
             },
             streamSettings = parms.toXrayStreamSettings(),
-            mux = if (usesXdrive) buildJsonObject {
-                put("enabled", true)
-                put("xudpProxyUDP443", "reject")
-            } else null,
         )
     }
 
     override fun parse(url: Url): VLESS {
+        // VLESS query values use literal '+', which Ktor otherwise decodes as a space.
+        val link = if ('+' in url.encodedQuery) Url(url.toString().replace("+", "%2B")) else url
         this.remarks = url.proxyUrlRemarks()
         this.id = url.user ?: ""
         this.server = url.proxyUrlHost()
         this.port = url.port.toString()
-        this.encryption = url.parameters["encryption"] ?: "none"
-        this.flow = url.parameters["flow"] ?: ""
-        this.parms = this.parms.parse(url, "raw", "none")
+        this.encryption = link.parameters["encryption"] ?: "none"
+        this.flow = link.parameters["flow"] ?: ""
+        this.parms = this.parms.parse(link, "raw", "none")
+        if (parms.type == V2RayTransportRaw && parms.headerType.isNullOrBlank()) {
+            parms.headerType = "none"
+        }
         return this
     }
 
@@ -69,27 +70,12 @@ data class VLESS(
             if (this@VLESS.encryption.isNotBlank()) {
                 parameters.append("encryption", this@VLESS.encryption)
             }
-            if (this@VLESS.flow.isNotBlank()) {
+            if (!this@VLESS.usesXdrive && this@VLESS.flow.isNotBlank()) {
                 parameters.append("flow", this@VLESS.flow)
             }
             appendProxyParameters(this@VLESS.parms)
             fragment = this@VLESS.remarks
         }.buildString()
-    }
-
-    override fun update(other: ProxyServer<*>) {
-        if (other !is VLESS) {
-            proxyServerTypeMismatch()
-        }
-        this.apply {
-            remarks = other.remarks
-            id = other.id
-            server = other.server
-            port = other.port
-            encryption = other.encryption
-            flow = other.flow
-            parms = other.parms.copy()
-        }
     }
 
     override fun validateBasic(): List<ProxyServerValidationIssue> = buildList {
@@ -98,8 +84,7 @@ data class VLESS(
         validateRequired(id, "user ID")
     }
 
-    override fun validateFull(): List<ProxyServerValidationIssue> = buildList {
-        addAll(validateBasic())
+    override fun validateAdditional(): List<ProxyServerValidationIssue> = buildList {
         validateOptionalXrayUserId(id)
         validateVlessEncryption(encryption)
         if (usesXdrive) {

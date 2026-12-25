@@ -7,7 +7,6 @@ import android.content.Context
 import app.AppState
 import app.modes.isRootRunMode
 import data.AndroidAppStateStore
-import engine.proxy.withResolvedDynamicLocalProxyPort
 import engine.stats.ProxyTrafficStatsRuntimeStore
 import engine.xray.XrayObservatorySettings
 import features.logs.AndroidAppLogger
@@ -33,12 +32,7 @@ internal suspend fun synchronizeRootBootScript(
         .distinctUntilChanged { previous, next -> previous.signature == next.signature }
         .conflate()
         .collect { refresh ->
-            val current = refresh.appState
-            val state = current.withResolvedDynamicLocalProxyPort()
-            if (state != current) {
-                stateStore.update { latest -> if (latest == current) state else latest }
-                return@collect
-            }
+            val state = refresh.appState
             if (!state.enableRootBootScript || !state.runMode.isRootRunMode()) {
                 return@collect
             }
@@ -105,6 +99,8 @@ private data class RootBootScriptSignature(
     val localProxyPassword: String,
     val transparentProxyPort: String,
     val bpf2SocksBridgePort: String,
+    val enableRootDeepSleep: Boolean,
+    val enableRootFakeIcmp: Boolean,
     val enableRootIpv6Disabler: Boolean,
     val enableRootEbpfRules: Boolean,
     val enableRootEbpfDirectCidrBypass: Boolean,
@@ -179,6 +175,8 @@ private fun AppState.toRootBootScriptRefresh(statsApiPort: Int?): RootBootScript
             localProxyPassword = localProxyPassword,
             transparentProxyPort = transparentProxyPort,
             bpf2SocksBridgePort = bpf2SocksBridgePort,
+            enableRootDeepSleep = enableRootDeepSleep,
+            enableRootFakeIcmp = enableRootFakeIcmp,
             enableRootIpv6Disabler = enableRootIpv6Disabler,
             enableRootEbpfRules = enableRootEbpfRules,
             enableRootEbpfDirectCidrBypass = enableRootEbpfDirectCidrBypass,

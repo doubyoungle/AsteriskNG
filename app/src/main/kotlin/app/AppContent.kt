@@ -15,10 +15,7 @@ import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,7 +54,9 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,6 +69,7 @@ import app.navigation.Navigator
 import app.navigation.Route
 import features.about.AboutPage
 import features.about.LicensePage
+import features.enhancement.EnhancementModulePrompt
 import features.logs.AccessLogsPage
 import features.logs.CoreLogsPage
 import features.logs.LogcatLogsPage
@@ -87,30 +87,33 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.Card
-import top.yukonga.miuix.kmp.basic.NavigationBar
-import top.yukonga.miuix.kmp.basic.NavigationBarDisplayMode
-import top.yukonga.miuix.kmp.basic.NavigationBarItem
-import top.yukonga.miuix.kmp.basic.NavigationItem
 import top.yukonga.miuix.kmp.basic.NavigationRail
 import top.yukonga.miuix.kmp.basic.NavigationRailItem
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassNavigationBar
+import top.yukonga.miuix.kmp.glass.GlassNavigationItem
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.extended.AppRecording
-import top.yukonga.miuix.kmp.icon.extended.Layers
-import top.yukonga.miuix.kmp.icon.extended.MindMap
-import top.yukonga.miuix.kmp.icon.extended.Settings
+import top.yukonga.miuix.kmp.icon.symbol.GridView
+import top.yukonga.miuix.kmp.icon.symbol.MindMap
+import top.yukonga.miuix.kmp.icon.symbol.Send
+import top.yukonga.miuix.kmp.icon.symbol.Settings
 import top.yukonga.miuix.kmp.nav.core.NavDisplay
 import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavBackStack
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
+import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import ui.layout.AppPopupHost
 import ui.layout.FoldCompanionPane
 import ui.layout.LocalAdaptiveWindow
 import ui.layout.LocalRailHandlesHorizontalInsets
+import ui.layout.PageMenuHost
 import ui.layout.avoidFold
 import ui.layout.pageWindowPadding
 import ui.layout.rememberAdaptiveWindow
+import ui.layout.rememberPageBackdrop
 
 private object MainNavigation {
     const val PROXY_PAGE_INDEX = 0
@@ -121,7 +124,7 @@ private object MainNavigation {
     const val NAVIGATION_ITEMS_COUNT = 4
 
     @Composable
-    fun navigationItems(): List<NavigationItem> {
+    fun navigationItems(): List<GlassNavigationItem> {
         val languageMode = LocalAppChromeState.current.languageMode
         val proxy = stringResource(R.string.nav_proxy)
         val routing = stringResource(R.string.nav_routing)
@@ -130,10 +133,10 @@ private object MainNavigation {
 
         return remember(languageMode, proxy, routing, apps, settings) {
             listOf(
-                NavigationItem(proxy, MiuixIcons.Layers),
-                NavigationItem(routing, MiuixIcons.MindMap),
-                NavigationItem(apps, MiuixIcons.AppRecording),
-                NavigationItem(settings, MiuixIcons.Settings),
+                GlassNavigationItem(MiuixIcons.Symbol.Send.toImageVector(), proxy),
+                GlassNavigationItem(MiuixIcons.Symbol.MindMap.toImageVector(), routing),
+                GlassNavigationItem(MiuixIcons.Symbol.GridView.toImageVector(), apps),
+                GlassNavigationItem(MiuixIcons.Symbol.Settings.toImageVector(), settings),
             )
         }
     }
@@ -161,7 +164,7 @@ fun AppContent(
     val activityApplication = LocalContext.current.applicationContext as? AsteriskApplication
     LaunchedEffect(activityApplication, navigator) {
         activityApplication?.navigationRequests?.collect { route ->
-            navigator.popUntil { key -> key is Route.Main }
+            while (navigator.backStackSize() > 1 && navigator.current() !is Route.Main) navigator.pop()
             navigator.push(route)
         }
     }
@@ -185,7 +188,7 @@ fun AppContent(
             )
         }
 
-        Box(Modifier.fillMaxSize()) {
+        AppPopupHost {
             NavDisplay(
                 backStack = backStack,
                 modifier = Modifier
@@ -198,7 +201,8 @@ fun AppContent(
                 effects = effects,
             ) {
                 entry<Route.Main> {
-                    key(languageMode) {
+                    // LocalResources updates labels in place. Replacing Home also discards open menus.
+                    PageMenuHost {
                         Home(
                             padding = padding,
                             mainPagerState = mainPagerState,
@@ -257,6 +261,8 @@ fun AppContent(
             FoldCompanionPane(window) {
                 AppFoldOverview()
             }
+            EnhancementModulePrompt()
+            features.resources.SharedCoreMigrationPrompt()
         }
     }
 }
@@ -305,6 +311,12 @@ private fun Home(
     val showNavigationRail = LocalAdaptiveWindow.current.showNavigationRail
     val layoutDirection = LocalLayoutDirection.current
     val navigationItems = MainNavigation.navigationItems()
+    val navigationBackdrop = if (showNavigationRail) null else rememberPageBackdrop()
+    val focusManager = LocalFocusManager.current
+    val selectPage: (Int) -> Unit = { page ->
+        focusManager.clearFocus()
+        mainPagerState.animateToPage(page)
+    }
     val sizeMotion = remember { folmeSpring<IntSize>(damping = 0.95f, response = 0.4f) }
     val fadeMotion = remember { folmeSpring<Float>(damping = 0.95f, response = 0.4f) }
 
@@ -318,9 +330,9 @@ private fun Home(
                 navigationItems.forEachIndexed { index, item ->
                     NavigationRailItem(
                         selected = mainPagerState.selectedPage == index,
-                        onClick = { mainPagerState.animateToPage(index) },
+                        onClick = { selectPage(index) },
                         icon = item.icon,
-                        label = item.label,
+                        label = item.label.orEmpty(),
                     )
                 }
             }
@@ -342,9 +354,21 @@ private fun Home(
                     enter = expandVertically(sizeMotion, expandFrom = Alignment.Bottom) + fadeIn(fadeMotion),
                     exit = shrinkVertically(sizeMotion, shrinkTowards = Alignment.Bottom) + fadeOut(fadeMotion),
                 ) {
-                    NavigationBar(
-                        navigationItems = navigationItems,
-                        mainPagerState = mainPagerState,
+                    val surface = MiuixTheme.colorScheme.surface
+                    val fade = remember(surface) {
+                        Brush.verticalGradient(
+                            0f to surface.copy(alpha = 0f),
+                            0.8f to surface.copy(alpha = 0.9f),
+                            1f to surface,
+                        )
+                    }
+                    GlassNavigationBar(
+                        items = navigationItems,
+                        selectedIndex = mainPagerState.selectedPage,
+                        onSelect = selectPage,
+                        backdrop = navigationBackdrop,
+                        selectedColor = MiuixTheme.colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().background(fade).padding(horizontal = 24.dp),
                     )
                 }
             },
@@ -361,40 +385,8 @@ private fun Home(
                             )
                     } else {
                         Modifier.pageWindowPadding(padding)
+                            .then(if (navigationBackdrop != null) Modifier.layerBackdrop(navigationBackdrop) else Modifier)
                     },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun NavigationBar(
-    navigationItems: List<NavigationItem>,
-    mainPagerState: MainPagerState,
-    modifier: Modifier = Modifier,
-) {
-    val page = mainPagerState.selectedPage
-    Box(
-        modifier = Modifier
-            .background(MiuixTheme.colorScheme.surface)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-            )
-            .then(modifier),
-    ) {
-        NavigationBar(
-            modifier = Modifier,
-            mode = NavigationBarDisplayMode.IconAndText,
-        ) {
-            navigationItems.forEachIndexed { index, item ->
-                NavigationBarItem(
-                    selected = page == index,
-                    onClick = { mainPagerState.animateToPage(index) },
-                    icon = item.icon,
-                    label = item.label,
                 )
             }
         }
@@ -407,27 +399,24 @@ fun AppPager(
     pagerState: PagerState,
     modifier: Modifier = Modifier,
 ) {
-    val languageMode = LocalAppChromeState.current.languageMode
     HorizontalPager(
         state = pagerState,
         modifier = modifier,
         userScrollEnabled = false,
         verticalAlignment = Alignment.Top,
         pageContent = { page ->
-            key(languageMode, page) {
-                when (page) {
-                    MainNavigation.PROXY_PAGE_INDEX -> ProxyServerListPage(
-                        padding = padding,
-                    )
+            when (page) {
+                MainNavigation.PROXY_PAGE_INDEX -> ProxyServerListPage(
+                    padding = padding,
+                )
 
-                    MainNavigation.ROUTING_PAGE_INDEX -> RoutingPage(
-                        padding = padding,
-                    )
+                MainNavigation.ROUTING_PAGE_INDEX -> RoutingPage(
+                    padding = padding,
+                )
 
-                    MainNavigation.PROXY_APP_LIST_PAGE_INDEX -> ProxyAppListPage(padding = padding)
+                MainNavigation.PROXY_APP_LIST_PAGE_INDEX -> ProxyAppListPage(padding = padding)
 
-                    MainNavigation.SETTINGS_PAGE_INDEX -> SettingsPage(padding = padding)
-                }
+                MainNavigation.SETTINGS_PAGE_INDEX -> SettingsPage(padding = padding)
             }
         },
     )

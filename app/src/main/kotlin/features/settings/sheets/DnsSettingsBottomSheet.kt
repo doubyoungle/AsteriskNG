@@ -21,7 +21,6 @@ import app.R
 import engine.network.isValidFakeIpIpv4Pool
 import engine.network.isIpAddress
 import features.settings.DnsSettingsDraft
-import top.yukonga.miuix.kmp.basic.TextButton
 import ui.components.AdaptiveBottomSheet
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import ui.components.StringListEditor
@@ -61,31 +60,20 @@ internal fun DnsSettingsBottomSheet(
     AdaptiveBottomSheet(
         show = show,
         title = stringResource(R.string.settings_dns),
-        startAction = {
-            TextButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onDismissRequest,
-            )
-        },
-        endAction = {
-            TextButton(
-                text = stringResource(R.string.common_save),
-                enabled = fakeDnsPoolError == null,
-                onClick = {
-                    onSave(
-                        draft.copy(
-                            enableFakeDns = effectiveFakeDnsEnabled,
-                            fakeDnsIpv4Pool = draft.fakeDnsIpv4Pool.trim(),
-                            proxyDns = proxyDnsEntries,
-                            directDns = directDnsEntries,
-                            directDnsDomains = directDnsDomainEntries,
-                            dnsHosts = dnsHostEntries,
-                        ),
-                    )
-                },
-            )
-        },
         onDismissRequest = onDismissRequest,
+        saveEnabled = fakeDnsPoolError == null,
+        onSave = {
+            onSave(
+                draft.copy(
+                    enableFakeDns = effectiveFakeDnsEnabled,
+                    fakeDnsIpv4Pool = draft.fakeDnsIpv4Pool.trim(),
+                    proxyDns = proxyDnsEntries,
+                    directDns = directDnsEntries,
+                    directDnsDomains = directDnsDomainEntries,
+                    dnsHosts = dnsHostEntries,
+                ),
+            )
+        },
     ) {
         SettingsSheetContent {
             SwitchPreference(
@@ -158,7 +146,6 @@ internal fun DnsSettingsBottomSheet(
                 title = stringResource(R.string.settings_direct_dns),
                 values = directDnsEntries,
                 onValuesChange = { onDraftChange(draft.copy(directDns = it.toTrimmedNonEmptyDistinctList())) },
-                emptyText = stringResource(R.string.settings_direct_dns_empty),
                 validateInput = { dnsServerInputError(it, dnsServerInvalidMessage) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -168,7 +155,6 @@ internal fun DnsSettingsBottomSheet(
                 title = stringResource(R.string.settings_direct_dns_domains),
                 values = directDnsDomainEntries,
                 onValuesChange = { onDraftChange(draft.copy(directDnsDomains = it.toTrimmedNonEmptyDistinctList())) },
-                emptyText = stringResource(R.string.settings_direct_dns_domains_empty),
                 validateInput = { dnsDomainInputError(it, dnsDomainInvalidMessage) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -178,7 +164,6 @@ internal fun DnsSettingsBottomSheet(
                 title = stringResource(R.string.settings_proxy_dns),
                 values = proxyDnsEntries,
                 onValuesChange = { onDraftChange(draft.copy(proxyDns = it.toTrimmedNonEmptyDistinctList())) },
-                emptyText = stringResource(R.string.settings_proxy_dns_empty),
                 validateInput = { dnsServerInputError(it, dnsServerInvalidMessage) },
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -189,7 +174,6 @@ internal fun DnsSettingsBottomSheet(
                 description = stringResource(R.string.settings_dns_hosts_format),
                 values = dnsHostEntries,
                 onValuesChange = { onDraftChange(draft.copy(dnsHosts = it.toTrimmedNonEmptyDistinctList())) },
-                emptyText = stringResource(R.string.settings_dns_hosts_empty),
                 validateInput = { dnsHostInputError(it, dnsHostsInvalidMessage) },
                 modifier = Modifier.fillMaxWidth(),
             )

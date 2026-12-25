@@ -166,36 +166,12 @@ data class Hysteria2(
                 "mport" to mport,
                 (if ('-' in interval) "hop-interval" else "mportHopInt") to interval,
                 "security" to "tls",
-            ).forEach { (key, value) ->
+            ).forEach { [key, value] ->
                 if (value.isNotBlank()) encodedParameters.append(key, value.encodeURLParameter())
             }
 
             fragment = this@Hysteria2.remarks
         }.buildString()
-    }
-
-    override fun update(other: ProxyServer<*>) {
-        if (other !is Hysteria2) {
-            proxyServerTypeMismatch()
-        }
-        this.apply {
-            remarks = other.remarks
-            server = other.server
-            port = other.port
-            auth = other.auth
-            obfsPassword = other.obfsPassword
-            configureObfs(other.obfs, other.minPacketSize, other.maxPacketSize)
-            sni = other.sni
-            pinSHA256 = other.pinSHA256
-            alpn = other.alpn
-            fp = other.fp
-            ech = other.ech
-            vcn = other.vcn
-            mport = other.mport
-            mportHopInt = other.mportHopInt
-            up = other.up
-            down = other.down
-        }
     }
 
     override fun validateBasic(): List<ProxyServerValidationIssue> = buildList {
@@ -212,8 +188,7 @@ data class Hysteria2(
         }
     }
 
-    override fun validateFull(): List<ProxyServerValidationIssue> = buildList {
-        addAll(validateBasic())
+    override fun validateAdditional(): List<ProxyServerValidationIssue> = buildList {
         if (obfsPassword.isNotBlank() && obfsPassword.encodeToByteArray().size < 4) {
             addIssue(ProxyServerValidationError.HysteriaObfsPasswordTooShort)
         }

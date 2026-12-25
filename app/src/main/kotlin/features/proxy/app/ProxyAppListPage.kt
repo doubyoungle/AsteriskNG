@@ -1,8 +1,6 @@
 // Copyright 2026, AsteriskNG contributors
 // SPDX-License-Identifier: GPL-3.0
 
-@file:OptIn(ExperimentalScrollBarApi::class)
-
 package features.proxy.app
 
 import ui.layout.pageReadableWidth
@@ -11,6 +9,7 @@ import app.modes.ProxyAppListModeBlacklist
 import app.modes.ProxyAppListModeGlobal
 import app.modes.ProxyAppListModeWhitelist
 import features.proxy.app.model.name
+import features.proxy.app.model.selectionKey
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Dispatchers
@@ -74,22 +73,21 @@ import system.ANDROID_APP_ICON_SIZE_DP
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import top.yukonga.miuix.kmp.theme.MiuixTheme
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import ui.clipboard.ClipboardImportException
 import ui.clipboard.ClipboardImportFailure
 import ui.clipboard.ClipboardImportMode
 import ui.clipboard.getPlainText
 import ui.clipboard.setPlainText
 import ui.components.ImportModeDialog
+import ui.components.PageSearchBar
 import ui.layout.AdaptiveTopAppBar
+import ui.layout.PageScaffold
+import ui.layout.PageScrollBar
 import ui.layout.pageContentPaddingWithCutout
 import ui.layout.pageListPadding
 import ui.layout.pageScrollModifiers
@@ -201,7 +199,7 @@ fun ProxyAppListPage(
         },
     )
 
-    Scaffold(
+    PageScaffold(
         topBar = {
             ProxyAppListTopBar(
                 modes = proxyAppListModes,
@@ -293,7 +291,7 @@ fun ProxyAppListPage(
                                     tipNotifier.show(scanSkippedGlobalMessage)
                                 }
                             } else {
-                                val snapshot = pageState.appPackages.toList()
+                                val snapshot = pageState.appPackages.chinaAppScanCandidates()
                                 if (snapshot.isEmpty()) {
                                     scope.launch {
                                         tipNotifier.show(scanNoMatchTemplate.formatTemplate("scanned" to 0))
@@ -314,7 +312,7 @@ fun ProxyAppListPage(
                                                     ensureActive()
                                                     if (AppScanner.isChinaApp(entry.packageName, packageManager)) {
                                                         val label = entry.name
-                                                        val key = "${entry.userId ?: 0}:${entry.packageName}"
+                                                        val key = entry.selectionKey()
                                                         synchronized(matchedEntries) {
                                                             matchedEntries[key] = MatchedApp(key, entry.packageName, label)
                                                         }
@@ -334,9 +332,6 @@ fun ProxyAppListPage(
                                             }
                                             val finalMatched = matchedEntries.values.toList()
                                             val finalKeys = expandSelectionToSharedUids(finalMatched.map { it.key }, appSelectionKeyGroups)
-                                            val allKeys = snapshot.map { entry ->
-                                                "${entry.userId ?: 0}:${entry.packageName}"
-                                            }
                                             updateAppState { state ->
                                                 if (state.proxyAppListMode != snapshotMode) return@updateAppState state
                                                 val nextSelection = when (snapshotMode) {
@@ -344,9 +339,10 @@ fun ProxyAppListPage(
                                                         current = state.proxyAppListSelectedApps,
                                                         matched = finalKeys,
                                                     )
-                                                    ProxyAppListModeWhitelist -> invertSelectionForScan(
+                                                    ProxyAppListModeWhitelist -> whitelistSelectionForScan(
+                                                        current = state.proxyAppListSelectedApps,
+                                                        scanned = snapshot,
                                                         matched = finalKeys,
-                                                        allKeys = allKeys,
                                                     )
                                                     else -> state.proxyAppListSelectedApps
                                                 }
@@ -453,7 +449,7 @@ fun ProxyAppListPage(
             pageState.scanProgress = null
         },
     )
-    WindowDialog(
+    OverlayDialog(
         show = showHelpDialog,
         title = stringResource(R.string.proxy_app_list_help_title),
         onDismissRequest = { showHelpDialog = false },
@@ -516,12 +512,10 @@ private fun ProxyAppListTopBar(
         },
         bottomContent = {
             Column(Modifier.pageReadableWidth(maxWidth = ProxyAppListContentWidth)) {
-                ProxyAppListSearchBar(
+                PageSearchBar(
                     searchValue = searchValue,
                     onSearchValueChange = onSearchValueChange,
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                    label = stringResource(R.string.proxy_app_list_search_label),
                 )
                 if (userTabs.size > 1) {
                     ProxyAppListUserSpaceTabs(
@@ -757,11 +751,7 @@ private fun ProxyAppListRows(
                 }
             }
         }
-        VerticalScrollBar(
-            adapter = rememberScrollBarAdapter(lazyListState),
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            trackPadding = contentPadding,
-        )
+        PageScrollBar(lazyListState, contentPadding, if (selectedTitle == null) scrollBehavior else null)
     }
 }
 

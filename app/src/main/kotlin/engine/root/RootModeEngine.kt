@@ -10,13 +10,13 @@ import engine.proxy.ProxyEngineStatus
 import engine.proxy.ProxyStartRequirementException
 import engine.proxy.ReportedProxyStartException
 import engine.proxy.mode.AndroidModeProxyEngine
+import engine.xray.configuredLocalProxy
 import engine.root.config.prepareRootConfigBuildContext
 import engine.root.config.RootModeStartConfig
 import engine.root.config.RootBpf2SocksDefaultBridgePort as ConfigRootBpf2SocksDefaultBridgePort
 import engine.root.mode.RootModeCatalog
 import engine.root.mode.RootModeDefinition
 import engine.root.mode.DefaultTproxyPort as ModeDefaultTproxyPort
-import engine.root.mode.DefaultTun2SocksProxyPort as ModeDefaultTun2SocksProxyPort
 import engine.root.publication.rootRuntimeLayout
 import engine.root.runtime.RootFailureAnalyzer
 import engine.root.runtime.RootFailureReport
@@ -46,40 +46,21 @@ internal class RootModeEngine(
     override val runMode: Int
         get() = definition.runMode
 
-    override suspend fun start(request: ProxyEngineStartRequest): ProxyEngineStatus {
-        return start(request, explicitRestart = false, resumeAlreadyChecked = false)
-    }
-
-    suspend fun startAfterResumeCheck(request: ProxyEngineStartRequest): ProxyEngineStatus {
-        return start(request, explicitRestart = false, resumeAlreadyChecked = true)
-    }
-
-    suspend fun restart(request: ProxyEngineStartRequest): ProxyEngineStatus {
-        return start(request, explicitRestart = true, resumeAlreadyChecked = false)
-    }
-
-    suspend fun resumeIfRunning(request: ProxyEngineStartRequest): ProxyEngineStatus? {
+    private suspend fun requireRootAccess() {
         if (!rootAccess.hasRootAccess()) throw ProxyStartRequirementException(context, definition.rootRequiredErrorResId)
-        controller.preflightStart(definition.daemonMode, explicitRestart = false) ?: return null
-        val restored = buildLocalProxyOptions(request)
+    }
+
+    override suspend fun resumeIfRunning(request: ProxyEngineStartRequest): ProxyEngineStatus? {
+        requireRootAccess()
         val confirmed = controller.preflightStart(definition.daemonMode, explicitRestart = false) ?: return null
-        LocalProxyRuntime.update(restored)
+        val restored = LocalProxyRuntime.current() ?: request.appState.configuredLocalProxy(request.customConfig)
+        restored?.let(LocalProxyRuntime::update) ?: LocalProxyRuntime.clear()
         return controller.proxyStatus(confirmed, runMode, definition.daemonMode)
     }
 
-    private suspend fun start(
-        request: ProxyEngineStartRequest,
-        explicitRestart: Boolean,
-        resumeAlreadyChecked: Boolean,
-    ): ProxyEngineStatus {
-        if (!resumeAlreadyChecked && !rootAccess.hasRootAccess()) {
-            throw ProxyStartRequirementException(context, definition.rootRequiredErrorResId)
-        }
-        if (!explicitRestart) {
-            if (!resumeAlreadyChecked) resumeIfRunning(request)?.let { return it }
-        } else {
-            controller.preflightStart(definition.daemonMode, explicitRestart = true)
-        }
+    override suspend fun start(request: ProxyEngineStartRequest, explicitRestart: Boolean): ProxyEngineStatus {
+        if (explicitRestart) requireRootAccess()
+        if (explicitRestart) controller.preflightStart(definition.daemonMode, explicitRestart = true)
 
         LocalProxyRuntime.clear()
         val rootContext = context.prepareRootConfigBuildContext(request)
@@ -92,7 +73,7 @@ internal class RootModeEngine(
                 controller.start(config.root, config.asteriskdConfig)
             }
             controller.requireRunning(snapshot, definition.daemonMode)
-            LocalProxyRuntime.update(config.localProxyOptions)
+            config.localProxyOptions?.let(LocalProxyRuntime::update) ?: LocalProxyRuntime.clear()
             controller.proxyStatus(snapshot, runMode, definition.daemonMode)
         }.onFailure {
             LocalProxyRuntime.clear()
@@ -127,11 +108,6 @@ internal class RootModeEngine(
         }
     }
 
-    private fun buildLocalProxyOptions(request: ProxyEngineStartRequest) =
-        LocalProxyRuntime.current() ?: definition
-            .buildConfig(context.prepareRootConfigBuildContext(request))
-            .localProxyOptions
-
     override suspend fun stop(): ProxyEngineStatus {
         controller.stopOwn()
         LocalProxyRuntime.clear()
@@ -150,7 +126,7 @@ internal class RootModeEngine(
         require(config.asteriskdConfig.mode == definition.daemonMode)
         val wasRunning = controller.reconfigureServiceControl(config.root, config.asteriskdConfig)
         if (wasRunning) {
-            LocalProxyRuntime.update(config.localProxyOptions)
+            config.localProxyOptions?.let(LocalProxyRuntime::update) ?: LocalProxyRuntime.clear()
         } else {
             LocalProxyRuntime.clear()
         }
@@ -161,10 +137,6 @@ internal class RootModeEngine(
         if (!rootAccess.hasRootAccess()) throw ProxyStartRequirementException(context, definition.rootRequiredErrorResId)
         controller.disableServiceControlWithoutConfig()
         LocalProxyRuntime.clear()
-    }
-
-    suspend fun ownsRuntime(): Boolean {
-        return controller.ownsRuntime()
     }
 
     internal suspend fun readStatus(): ProxyEngineStatus {
@@ -185,7 +157,6 @@ internal class RootModeEngine(
 
     companion object {
         const val DefaultTproxyPort = ModeDefaultTproxyPort
-        const val DefaultTun2SocksProxyPort = ModeDefaultTun2SocksProxyPort
         const val DefaultBpf2SocksBridgePort = ConfigRootBpf2SocksDefaultBridgePort
 
         fun createAll(context: Context, rootAccess: RootShellGateway): List<RootModeEngine> =
@@ -197,8 +168,5 @@ internal class RootModeEngine(
                 require(config.asteriskdConfig.mode == definition.daemonMode)
             }
         }
-
-        fun generateCoreConfig(context: Context, runMode: Int, request: ProxyEngineStartRequest): String =
-            prepareConfig(context, runMode, request).root.xrayConfigJson
     }
 }

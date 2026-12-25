@@ -18,7 +18,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import engine.proxy.ProxyErrorBus
 import engine.proxy.ProxyErrorExplanation
-import top.yukonga.miuix.kmp.window.WindowDialog
+import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -75,7 +75,7 @@ private fun ProxyErrorDialog(
     val deviceLabel = stringResource(R.string.proxy_error_dialog_device_info)
     val serviceLogLabel = stringResource(R.string.proxy_error_dialog_service_log)
     val diagnosticsLabel = stringResource(R.string.proxy_error_dialog_diagnostics)
-    val copiedLabel = stringResource(R.string.proxy_error_dialog_copied)
+    val copiedLabel = stringResource(R.string.common_copied)
     val modeLine = stringResource(R.string.proxy_error_dialog_mode_title, explanation.mode)
     val timeLine = stringResource(R.string.proxy_error_dialog_occurred_at, timestamp)
     val suggestions = explanation.diagnostics.map { id -> stringResource(id) }
@@ -120,7 +120,7 @@ private fun ProxyErrorDialog(
         }.trimEnd()
     }
 
-    WindowDialog(
+    OverlayDialog(
         show = true,
         onDismissRequest = onDismiss,
         title = stringResource(explanation.titleRes),

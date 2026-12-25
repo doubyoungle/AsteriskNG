@@ -2,10 +2,10 @@
     "libraries": [
         {
             "uniqueId": "androidx.activity:activity-compose",
-            "artifactVersion": "1.13.0",
+            "artifactVersion": "1.13.1",
             "name": "Activity Compose",
             "description": "Compose integration with Activity",
-            "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.0",
+            "website": "https://developer.android.com/jetpack/androidx/releases/activity#1.13.1",
             "scm": {
                 "url": "https://cs.android.com/androidx/platform/frameworks/support"
             },
@@ -15,7 +15,7 @@
         },
         {
             "uniqueId": "github:Asterisk4Magisk/AndroidLibXrayLite",
-            "artifactVersion": "v26.12.9",
+            "artifactVersion": "v26.12.25",
             "name": "AndroidLibXrayLite",
             "description": "Android AAR wrapper for Xray-core, built with gomobile.",
             "website": "https://github.com/Asterisk4Magisk/AndroidLibXrayLite",
@@ -28,7 +28,7 @@
         },
         {
             "uniqueId": "github:Asterisk4Magisk/AsteriskEnhance",
-            "artifactVersion": "v1.0.10",
+            "artifactVersion": "v1.0.13",
             "name": "Asterisk Enhance",
             "description": "System DNS enhancement for Asterisk apps, powered by Zygisk Next.",
             "website": "https://github.com/Asterisk4Magisk/AsteriskEnhance",
@@ -41,7 +41,7 @@
         },
         {
             "uniqueId": "github:Asterisk4Magisk/asteriskd",
-            "artifactVersion": "v2.4.3",
+            "artifactVersion": "v2.5.8",
             "name": "asteriskd",
             "description": "A root Android daemon that synchronizes local-address bypass rules and pinned eBPF maps.",
             "website": "https://github.com/Asterisk4Magisk/asteriskd",
@@ -54,7 +54,7 @@
         },
         {
             "uniqueId": "github:Asterisk4Magisk/bpf2socks",
-            "artifactVersion": "v1.2.6",
+            "artifactVersion": "v1.2.9",
             "name": "bpf2socks",
             "description": "A root Android/Linux traffic bridge that forwards TCP and UDP through a SOCKS5 upstream using eBPF.",
             "website": "https://github.com/Asterisk4Magisk/bpf2socks",
@@ -67,7 +67,7 @@
         },
         {
             "uniqueId": "github:Asterisk4Magisk/bpfmatcher",
-            "artifactVersion": "v1.0.3",
+            "artifactVersion": "v1.0.4",
             "name": "bpfmatcher",
             "description": "An eBPF socket-filter loader for iptables xt_bpf matching.",
             "website": "https://github.com/Asterisk4Magisk/bpfmatcher",
@@ -262,7 +262,7 @@
         },
         {
             "uniqueId": "io.ktor:ktor-http",
-            "artifactVersion": "3.6.2",
+            "artifactVersion": "3.6.3",
             "name": "ktor-http",
             "description": "Ktor is a framework for quickly creating web applications in Kotlin with minimal effort.",
             "website": "https://github.com/ktorio/ktor",
@@ -287,10 +287,23 @@
             ]
         },
         {
-            "uniqueId": "top.yukonga.miuix.kmp:miuix-icons",
-            "artifactVersion": "0.9.4",
-            "name": "miuix-icons",
-            "description": "Extended icon library for Miuix",
+            "uniqueId": "top.yukonga.miuix.kmp:miuix-glass",
+            "artifactVersion": "0.9.5-rc06",
+            "name": "miuix-glass",
+            "description": "Glass material library for Miuix",
+            "website": "https://github.com/compose-miuix-ui/miuix",
+            "scm": {
+                "url": "https://github.com/compose-miuix-ui/miuix"
+            },
+            "licenses": [
+                "Apache-2.0"
+            ]
+        },
+        {
+            "uniqueId": "top.yukonga.miuix.kmp:miuix-icons-symbol",
+            "artifactVersion": "0.9.5-rc06",
+            "name": "miuix-icons-symbol",
+            "description": "Built-in variable symbol icon library for Miuix",
             "website": "https://github.com/compose-miuix-ui/miuix",
             "scm": {
                 "url": "https://github.com/compose-miuix-ui/miuix"
@@ -301,7 +314,7 @@
         },
         {
             "uniqueId": "top.yukonga.miuix.kmp:miuix-nav",
-            "artifactVersion": "0.9.4",
+            "artifactVersion": "0.9.5-rc06",
             "name": "miuix-nav",
             "description": "Self-contained navigation runtime for Miuix",
             "website": "https://github.com/compose-miuix-ui/miuix",
@@ -314,7 +327,7 @@
         },
         {
             "uniqueId": "top.yukonga.miuix.kmp:miuix-preference",
-            "artifactVersion": "0.9.4",
+            "artifactVersion": "0.9.5-rc06",
             "name": "miuix-preference",
             "description": "Preference components for Miuix",
             "website": "https://github.com/compose-miuix-ui/miuix",
@@ -327,7 +340,7 @@
         },
         {
             "uniqueId": "top.yukonga.miuix.kmp:miuix-ui",
-            "artifactVersion": "0.9.4",
+            "artifactVersion": "0.9.5-rc06",
             "name": "miuix-ui",
             "description": "A UI library for Compose Multiplatform",
             "website": "https://github.com/compose-miuix-ui/miuix",
@@ -353,7 +366,7 @@
         },
         {
             "uniqueId": "com.google.protobuf:protobuf-javalite",
-            "artifactVersion": "4.37.0",
+            "artifactVersion": "4.37.1",
             "name": "Protocol Buffers [Lite]",
             "description": "Lite version of Protocol Buffers library.",
             "website": "https://developers.google.com/protocol-buffers/",

@@ -6,6 +6,7 @@ package features.proxy.server.list
 import androidx.compose.ui.unit.Dp
 import ui.layout.pageReadableWidth
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,7 +15,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.Clipboard
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import app.AppServices
 import app.AppState
 import app.ProxyServerListState
 import app.ProxyServerState
@@ -57,6 +60,7 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import ui.clipboard.getPlainText
 import ui.components.DeleteConfirmationDialog
+import ui.components.PageSearchBar
 import ui.feedback.AndroidToastTipNotifier
 import ui.layout.AdaptiveTopAppBar
 import ui.text.formatTemplate
@@ -75,11 +79,10 @@ internal fun ProxyServerListTopBar(
     proxyListState: ProxyServerListState,
     stateStore: AndroidAppStateStore,
     updateAppState: ((AppState) -> AppState) -> Unit,
-    navigator: Navigator,
-    qrScanner: suspend () -> String?,
-    proxyServerImportFileUseCase: ProxyServerImportFileUseCase,
-    subscriptionFetcher: AndroidSubscriptionFetcher,
-    proxyServiceUseCase: ProxyServiceUseCase,
+    navigator: Navigator?,
+    services: AppServices?,
+    topBarPadding: PaddingValues,
+    extraActions: @Composable () -> Unit,
     clipboard: Clipboard,
     tipNotifier: AndroidToastTipNotifier,
     scope: CoroutineScope,
@@ -101,8 +104,7 @@ internal fun ProxyServerListTopBar(
             proxyListState = proxyListState,
             stateStore = stateStore,
             updateAppState = updateAppState,
-            subscriptionFetcher = subscriptionFetcher,
-            proxyServiceUseCase = proxyServiceUseCase,
+            services = services,
             clipboard = clipboard,
             tipNotifier = tipNotifier,
             scope = scope,
@@ -123,11 +125,13 @@ internal fun ProxyServerListTopBar(
     }
 
     AdaptiveTopAppBar(
-        title = androidx.compose.ui.res.stringResource(R.string.proxy_server_list_title),
-        isWideScreen = isWideScreen,
+        title = stringResource(R.string.proxy_server_list_title),
+        isWideScreen = isWideScreen || navigator == null,
         scrollBehavior = scrollBehavior,
+        modifier = Modifier.padding(topBarPadding),
         actions = {
-            ProxyServerListAddMenu { action ->
+            extraActions()
+            if (navigator != null && services != null) ProxyServerListAddMenu { action ->
                 handleProxyServerListAddAction(
                     action = action,
                     groupState = groupState,
@@ -135,9 +139,9 @@ internal fun ProxyServerListTopBar(
                     stateStore = stateStore,
                     updateAppState = updateAppState,
                     navigator = navigator,
-                    qrScanner = qrScanner,
-                    proxyServerImportFileUseCase = proxyServerImportFileUseCase,
-                    subscriptionFetcher = subscriptionFetcher,
+                    qrScanner = services.qrScanner,
+                    proxyServerImportFileUseCase = services.proxyServerImportFileUseCase,
+                    subscriptionFetcher = services.subscriptionFetcher,
                     clipboard = clipboard,
                     tipNotifier = tipNotifier,
                     scope = scope,
@@ -149,16 +153,15 @@ internal fun ProxyServerListTopBar(
             ProxyServerListToolsMenu(
                 layout = proxyListState.proxyServerListLayout,
                 sort = proxyListState.proxyServerListSort,
+                selectionOnly = navigator == null,
             ) { action -> requestToolAction(action) }
         },
         bottomContent = {
             Column(Modifier.pageReadableWidth(maxWidth = contentWidth)) {
-                ProxyServerListSearchBar(
+                PageSearchBar(
                     searchValue = searchValue,
                     onSearchValueChange = onSearchValueChange,
-                    modifier = Modifier
-                        .padding(horizontal = 12.dp)
-                        .padding(bottom = 12.dp),
+                    label = stringResource(R.string.proxy_server_list_search_label),
                 )
                 if (groupState.showGroupTabs) {
                     ProxyServerListGroupTabs(
@@ -416,8 +419,7 @@ private fun handleProxyServerListToolAction(
     proxyListState: ProxyServerListState,
     stateStore: AndroidAppStateStore,
     updateAppState: ((AppState) -> AppState) -> Unit,
-    subscriptionFetcher: AndroidSubscriptionFetcher,
-    proxyServiceUseCase: ProxyServiceUseCase,
+    services: AppServices?,
     clipboard: Clipboard,
     tipNotifier: AndroidToastTipNotifier,
     scope: CoroutineScope,
@@ -433,7 +435,7 @@ private fun handleProxyServerListToolAction(
                 selectedServer = selectedServer,
                 stateStore = stateStore,
                 updateAppState = updateAppState,
-                proxyServiceUseCase = proxyServiceUseCase,
+                proxyServiceUseCase = services?.proxyServiceUseCase ?: return,
                 tipNotifier = tipNotifier,
                 messages = messages,
                 serviceOperationInProgress = serviceOperationInProgress,
@@ -492,7 +494,7 @@ private fun handleProxyServerListToolAction(
                 proxyListState = proxyListState,
                 stateStore = stateStore,
                 updateAppState = updateAppState,
-                subscriptionFetcher = subscriptionFetcher,
+                subscriptionFetcher = services?.subscriptionFetcher ?: return,
                 tipNotifier = tipNotifier,
                 backgroundScope = backgroundScope,
                 messages = messages,
@@ -524,7 +526,7 @@ private fun handleProxyServerListToolAction(
                 servers = groupState.currentGroupServers,
                 stateStore = stateStore,
                 updateAppState = updateAppState,
-                proxyServiceUseCase = proxyServiceUseCase,
+                proxyServiceUseCase = services?.proxyServiceUseCase ?: return,
                 tipNotifier = tipNotifier,
                 scope = scope,
                 messages = messages,
@@ -542,7 +544,7 @@ private fun handleProxyServerListToolAction(
                 },
                 stateStore = stateStore,
                 updateAppState = updateAppState,
-                proxyServiceUseCase = proxyServiceUseCase,
+                proxyServiceUseCase = services?.proxyServiceUseCase ?: return,
                 tipNotifier = tipNotifier,
                 scope = scope,
                 messages = messages,

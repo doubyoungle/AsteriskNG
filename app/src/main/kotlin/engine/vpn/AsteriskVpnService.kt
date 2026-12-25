@@ -26,8 +26,10 @@ import androidx.core.app.NotificationCompat
 import features.boot.VpnResumeReceiver
 import features.quicksettings.QuickSettingsTileRefreshReceiver
 import engine.proxy.LocalProxyLoopbackAddress
+import engine.hevtun.writeConfigFile
 import engine.vpn.hevtun.HevTunRuntime
 import features.logs.AndroidAppLogger
+import features.proxy.server.list.ProxySelectionActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,7 +37,6 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import system.AndroidLauncherIcon
 import system.getInstalledApplicationsCompat
 import utils.toTrimmedNonEmptyDistinctList
 import java.io.Closeable
@@ -46,6 +47,7 @@ import java.util.concurrent.TimeUnit
 @SuppressLint("VpnServicePolicy")
 class AsteriskVpnService : VpnService() {
     private var tunFileDescriptor: ParcelFileDescriptor? = null
+    @Volatile
     private var hevTunRuntime: HevTunRuntime? = null
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.IO)
@@ -58,6 +60,7 @@ class AsteriskVpnService : VpnService() {
 
     @Volatile
     private var running = false
+    @Volatile
     private var session: Closeable? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -195,7 +198,7 @@ class AsteriskVpnService : VpnService() {
                 PendingIntent.getActivity(
                     this,
                     0,
-                    AndroidLauncherIcon.launchIntent(this),
+                    ProxySelectionActivity.launchIntent(this),
                     PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                 ),
             )
@@ -280,8 +283,8 @@ class AsteriskVpnService : VpnService() {
             tunFd = config.xrayTunFd(tunFd),
         )
         config.hevSocks5TunnelConfig?.let { hevConfig ->
-            val runtime = hevTunRuntime ?: HevTunRuntime().also { hevTunRuntime = it }
-            runtime.start(hevConfig, tunFd)
+            hevConfig.writeConfigFile(config.mtu, config.ipv4Address, config.ipv6Address)
+            hevTunRuntime = HevTunRuntime().apply { start(hevConfig.configPath, tunFd) }
             AndroidAppLogger.info(LogTag, "Started Hev TUN with VPN file descriptor")
         }
         running = true
@@ -391,7 +394,9 @@ class AsteriskVpnService : VpnService() {
     }
 
     private fun stopVpn(removeForeground: Boolean = true) {
-        stopNativeRuntimesBounded()
+        // The session is acquired before native startup, including starts that fail partway.
+        if (session != null) stopNativeRuntimesBounded()
+        hevTunRuntime = null
         runCatching {
             tunFileDescriptor?.close()
         }.onFailure { error ->
@@ -412,11 +417,11 @@ class AsteriskVpnService : VpnService() {
 
     private fun stopNativeRuntimesBounded() {
         val tasks = buildList {
-            add("Hev TUN" to { hevTunRuntime?.stop() })
+            hevTunRuntime?.let { runtime -> add("Hev TUN" to { runtime.stop() }) }
             add("AndroidLibXrayLite" to { AndroidLibXrayLiteRuntime.stop() })
         }
         val completion = CountDownLatch(tasks.size)
-        val threads = tasks.map { (name, action) ->
+        val threads = tasks.map { [name, action] ->
             Thread({
                 runCatching {
                     action()

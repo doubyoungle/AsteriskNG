@@ -1,8 +1,6 @@
 // Copyright 2026, AsteriskNG contributors
 // SPDX-License-Identifier: GPL-3.0
 
-@file:OptIn(ExperimentalScrollBarApi::class)
-
 package features.settings
 
 import android.net.VpnService
@@ -10,28 +8,22 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import app.LocalAppChromeState
 import app.LocalAppServices
 import app.LocalAppStateStore
 import app.LocalIsWideScreen
@@ -47,27 +39,23 @@ import app.modes.isRootRunMode
 import app.navigation.Route
 import data.backup.AppBackupRestorePreview
 import engine.proxy.ProxyServiceResult
-import engine.proxy.withResolvedDynamicLocalProxyPort
 import features.settings.sheets.externalInterfacesSummary
 import features.settings.sheets.ignoredInterfacesSummary
 import features.settings.sheets.privateAddressCidrsSummary
 import features.settings.sheets.tunSettingsSummary
 import features.settings.usecase.RootBootScriptResult
-import features.settings.usecase.RootEbpfProbeResult
 import features.settings.usecase.SwitchRunModeResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
-import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import ui.KeyColors
 import ui.layout.AdaptiveTopAppBar
 import ui.layout.LocalAdaptiveWindow
+import ui.layout.PageScaffold
+import ui.layout.PageScrollBar
 import ui.layout.pageContentPaddingWithCutout
 import ui.layout.pageListPadding
 import ui.layout.pageReadableWidth
@@ -77,21 +65,18 @@ import ui.layout.pageScrollModifiers
 fun SettingsPage(
     padding: PaddingValues,
 ) {
-    val languageMode = LocalAppChromeState.current.languageMode
     val isWideScreen = LocalIsWideScreen.current
     val topAppBarScrollBehavior = MiuixScrollBehavior()
 
-    Scaffold(
+    PageScaffold(
         topBar = {
-            key(languageMode) {
-                AdaptiveTopAppBar(
-                    title = stringResource(R.string.settings_title),
-                    modifier = if (isWideScreen) Modifier.pageReadableWidth() else Modifier,
-                    isWideScreen = isWideScreen,
-                    scrollBehavior = topAppBarScrollBehavior,
-                    subtitle = "v${ProjectInfo.VERSION_NAME} (${ProjectInfo.VERSION_CODE})",
-                )
-            }
+            AdaptiveTopAppBar(
+                title = stringResource(R.string.settings_title),
+                modifier = if (isWideScreen) Modifier.pageReadableWidth() else Modifier,
+                isWideScreen = isWideScreen,
+                scrollBehavior = topAppBarScrollBehavior,
+                subtitle = "v${ProjectInfo.VERSION_NAME} (${ProjectInfo.VERSION_CODE})",
+            )
         },
     ) { innerPadding ->
         SettingsContent(
@@ -116,7 +101,6 @@ private fun SettingsContent(
     val context = LocalContext.current
     val switchRunModeUseCase = services.switchRunModeUseCase
     val rootBootScriptUseCase = services.rootBootScriptUseCase
-    val rootEbpfProbeUseCase = services.rootEbpfProbeUseCase
     val appBackupUseCase = services.appBackupUseCase
     val proxyServiceUseCase = services.proxyServiceUseCase
     val tipNotifier = services.tipNotifier
@@ -200,20 +184,6 @@ private fun SettingsContent(
             listPadding.calculateEndPadding(direction)
         val useTwoColumns = LocalAdaptiveWindow.current.showTwoColumns &&
             availableWidth >= 720.dp && LocalDensity.current.fontScale <= 1.3f
-        val gridPadding = if (isWideScreen) {
-            PaddingValues(
-                start = listPadding.calculateStartPadding(direction),
-                end = listPadding.calculateEndPadding(direction),
-                bottom = listPadding.calculateBottomPadding(),
-            )
-        } else {
-            listPadding
-        }
-        val gridModifier = if (isWideScreen) {
-            Modifier.padding(top = listPadding.calculateTopPadding()).clipToBounds()
-        } else {
-            Modifier
-        }
         val activeGridState = if (useTwoColumns) wideGridState else gridState
         val sections = SettingsPageSections().apply {
             settingsSection("settings_theme") {
@@ -331,6 +301,8 @@ private fun SettingsContent(
                     enableRootBootScript = appState.enableRootBootScript,
                     enableRootEbpfRules = appState.enableRootEbpfRules,
                     enableRootEbpfDirectCidrBypass = appState.enableRootEbpfDirectCidrBypass,
+                    enableRootDeepSleep = appState.enableRootDeepSleep,
+                    enableRootFakeIcmp = appState.enableRootFakeIcmp,
                     enableRootIpv6Disabler = appState.enableRootIpv6Disabler,
                     externalInterfacesSummary = externalInterfacesSummary,
                     ignoredInterfacesSummary = ignoredInterfacesSummary,
@@ -378,18 +350,10 @@ private fun SettingsContent(
                             rootBootScriptSwitchInProgress = true
                             services.appScope.launch {
                                 try {
-                                    val bootScriptState = if (enabled) {
-                                        currentState.withResolvedDynamicLocalProxyPort()
-                                    } else {
-                                        currentState
-                                    }
-                                    when (val result = rootBootScriptUseCase.setEnabled(bootScriptState, enabled)) {
+                                    when (val result = rootBootScriptUseCase.setEnabled(currentState, enabled)) {
                                         RootBootScriptResult.Success -> {
                                             updateAppState { state ->
-                                                state.copy(
-                                                    enableRootBootScript = enabled,
-                                                    localProxyPort = bootScriptState.localProxyPort,
-                                                )
+                                                state.copy(enableRootBootScript = enabled)
                                             }
                                         }
 
@@ -419,18 +383,14 @@ private fun SettingsContent(
                             return@SettingsProxyModeSections
                         }
                         if (!rootEbpfSwitchInProgress) {
-                            val currentState = appState
                             rootEbpfSwitchInProgress = true
                             services.appScope.launch {
                                 try {
-                                    when (rootEbpfProbeUseCase.probe(currentState)) {
-                                        is RootEbpfProbeResult.Success -> {
-                                            updateAppState { state -> state.copy(enableRootEbpfRules = true) }
-                                        }
-
-                                        RootEbpfProbeResult.RootUnavailable -> {
-                                            tipNotifier.show(rootRequiredMessage)
-                                        }
+                                    // asteriskd verifies matcher support at startup.
+                                    if (services.hasRootAccess()) {
+                                        updateAppState { state -> state.copy(enableRootEbpfRules = true) }
+                                    } else {
+                                        tipNotifier.show(rootRequiredMessage)
                                     }
                                 } finally {
                                     withContext(Dispatchers.Main.immediate) {
@@ -442,6 +402,12 @@ private fun SettingsContent(
                     },
                     onEnableRootEbpfDirectCidrBypassChange = { enabled ->
                         updateAppState { state -> state.copy(enableRootEbpfDirectCidrBypass = enabled) }
+                    },
+                    onEnableRootDeepSleepChange = { enabled ->
+                        updateAppState { state -> state.copy(enableRootDeepSleep = enabled) }
+                    },
+                    onEnableRootFakeIcmpChange = { enabled ->
+                        updateAppState { state -> state.copy(enableRootFakeIcmp = enabled) }
                     },
                     onEnableRootIpv6DisablerChange = { enabled ->
                         updateAppState { state -> state.copy(enableRootIpv6Disabler = enabled) }
@@ -523,16 +489,12 @@ private fun SettingsContent(
         LazyVerticalGrid(
             columns = GridCells.Fixed(1),
             state = activeGridState,
-            modifier = gridModifier.pageScrollModifiers(topAppBarScrollBehavior),
-            contentPadding = gridPadding,
+            modifier = Modifier.pageScrollModifiers(topAppBarScrollBehavior),
+            contentPadding = listPadding,
         ) {
             sections.addTo(this, useTwoColumns)
         }
-        VerticalScrollBar(
-            adapter = rememberScrollBarAdapter(activeGridState),
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            trackPadding = contentPadding,
-        )
+        PageScrollBar(activeGridState, contentPadding, topAppBarScrollBehavior)
         SettingsBottomSheetsHost(
             appState = appState,
             sheetState = sheetState,

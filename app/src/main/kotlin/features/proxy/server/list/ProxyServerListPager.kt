@@ -1,8 +1,6 @@
 // Copyright 2026, AsteriskNG contributors
 // SPDX-License-Identifier: GPL-3.0
 
-@file:OptIn(ExperimentalScrollBarApi::class)
-
 package features.proxy.server.list
 
 import androidx.compose.foundation.layout.Arrangement
@@ -10,10 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -21,6 +17,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,9 +50,6 @@ import kotlinx.coroutines.launch
 import sh.calvin.reorderable.ReorderableItem
 import top.yukonga.miuix.kmp.anim.folmeSpring
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.VerticalScrollBar
-import top.yukonga.miuix.kmp.basic.rememberScrollBarAdapter
-import top.yukonga.miuix.kmp.interfaces.ExperimentalScrollBarApi
 import ui.clipboard.setPlainText
 import ui.components.rememberReorderPreview
 import ui.components.reorderByIds
@@ -63,6 +57,7 @@ import ui.components.longPressReorderDragHandle
 import ui.components.rememberAsteriskReorderableLazyGridState
 import ui.components.rememberReorderableScrollThresholdPadding
 import ui.feedback.AndroidToastTipNotifier
+import ui.layout.PageScrollBar
 import ui.layout.pageScrollModifiers
 
 @Composable
@@ -82,13 +77,15 @@ internal fun ProxyServerListPager(
     contentPadding: PaddingValues,
     stateStore: AndroidAppStateStore,
     updateAppState: ((AppState) -> AppState) -> Unit,
-    navigator: Navigator,
+    navigator: Navigator?,
     clipboard: Clipboard,
     tipNotifier: AndroidToastTipNotifier,
     scope: CoroutineScope,
     messages: ProxyServerListMessages,
     resultKey: String,
     onSelectedServerIdChange: (Int) -> Unit,
+    testingServerIds: Set<Int>,
+    onTestServer: (ProxyServerState) -> Unit,
     onDeleteServer: (ProxyServerState) -> Unit,
 ) {
     val context = LocalContext.current
@@ -104,19 +101,18 @@ internal fun ProxyServerListPager(
 
     HorizontalPager(
         state = groupPagerState,
+        overscrollEffect = if (navigator != null) rememberOverscrollEffect() else null,
         modifier = Modifier.fillMaxSize(),
         verticalAlignment = Alignment.Top,
     ) {
         val pageGroupId = groupState.groupTabs.getOrNull(it)?.id ?: groupState.selectedTabId
         val pageIsAllGroupsSelected = pageGroupId == AllProxyGroupId
-        val keyword = searchValue.trim()
-        val pageServers = servers.filterPageServers(
-            pageGroupId = pageGroupId,
-            pageIsAllGroupsSelected = pageIsAllGroupsSelected,
-            visibleGroupIds = groupState.visibleGroupIds,
-            keyword = keyword,
-        ).sortedForProxyServerList(sort)
-        val reorderEnabled = columns == 1 && sort == ProxyServerListSortDefault
+        val pageServers = if (pageGroupId == groupState.selectedTabId) {
+            groupState.currentFilteredServers
+        } else {
+            servers.forProxyGroup(pageGroupId, groupState.visibleGroupIds).matchingRemarks(searchValue)
+        }.sortedForProxyServerList(sort)
+        val reorderEnabled = navigator != null && columns == 1 && sort == ProxyServerListSortDefault
 
         Box(Modifier.fillMaxSize()) {
             ProxyServerLazyGrid(
@@ -144,6 +140,8 @@ internal fun ProxyServerListPager(
                 messages = messages,
                 resultKey = resultKey,
                 onSelectedServerIdChange = onSelectedServerIdChange,
+                testingServerIds = testingServerIds,
+                onTestServer = onTestServer,
                 onDeleteServer = onDeleteServer,
                 onShowQrCode = { title, text ->
                     qrCodeDialogState = ProxyServerQrCodeDialogState(title, text)
@@ -172,7 +170,7 @@ private fun ProxyServerLazyGrid(
     contentPadding: PaddingValues,
     stateStore: AndroidAppStateStore,
     updateAppState: ((AppState) -> AppState) -> Unit,
-    navigator: Navigator,
+    navigator: Navigator?,
     clipboard: Clipboard,
     context: android.content.Context,
     tipNotifier: AndroidToastTipNotifier,
@@ -180,6 +178,8 @@ private fun ProxyServerLazyGrid(
     messages: ProxyServerListMessages,
     resultKey: String,
     onSelectedServerIdChange: (Int) -> Unit,
+    testingServerIds: Set<Int>,
+    onTestServer: (ProxyServerState) -> Unit,
     onDeleteServer: (ProxyServerState) -> Unit,
     onShowQrCode: (title: String, text: String) -> Unit,
     modifier: Modifier = Modifier,
@@ -190,6 +190,7 @@ private fun ProxyServerLazyGrid(
     val gridHorizontalExtra = if (compact) ProxyServerListGridSpacing else 0.dp
     val gridItemSpacing = if (compact) ProxyServerListGridSpacing else 0.dp
     val gridContentPadding = PaddingValues(
+        top = listPadding.calculateTopPadding(),
         start = listPadding.calculateStartPadding(layoutDirection) + gridHorizontalExtra,
         end = listPadding.calculateEndPadding(layoutDirection) + gridHorizontalExtra,
         bottom = listPadding.calculateBottomPadding(),
@@ -204,6 +205,7 @@ private fun ProxyServerLazyGrid(
         lazyGridState = gridState,
         itemCount = pageServers.size,
         scrollThresholdPadding = rememberReorderableScrollThresholdPadding(
+            top = listPadding.calculateTopPadding(),
             bottom = dragScrollThresholdBottomPadding,
         ),
         onMove = preview.onMove,
@@ -213,9 +215,7 @@ private fun ProxyServerLazyGrid(
         LazyVerticalGrid(
             columns = GridCells.Fixed(columns),
             state = gridState,
-            modifier = Modifier
-                .padding(top = listPadding.calculateTopPadding())
-                .pageScrollModifiers(topAppBarScrollBehavior),
+            modifier = Modifier.pageScrollModifiers(topAppBarScrollBehavior),
             contentPadding = gridContentPadding,
             verticalArrangement = Arrangement.spacedBy(gridItemSpacing),
             horizontalArrangement = Arrangement.spacedBy(gridItemSpacing),
@@ -234,16 +234,31 @@ private fun ProxyServerLazyGrid(
                     key = { server -> server.id },
                     contentType = { "proxy_server" },
                 ) { server ->
+                    val animation = Modifier.animateItem(
+                        fadeInSpec = null,
+                        fadeOutSpec = null,
+                        placementSpec = folmeSpring(damping = 0.9f, response = 0.38f),
+                    )
+                    val testing = server.latency.isBlank() && server.id in testingServerIds
+                    val onTest = { onTestServer(server) }
+                    if (navigator == null) {
+                        ProxyServerCompactCard(
+                            displayText = itemTextFormatter.displayOf(server, servers),
+                            latencyText = server.latency.trim(),
+                            testing = testing,
+                            selected = selectedServerId == server.id,
+                            onSelect = { onSelectedServerIdChange(server.id) },
+                            onTest = onTest,
+                            modifier = animation,
+                        )
+                        return@items
+                    }
                     ReorderableItem(
                         state = reorderableLazyGridState.reorderableState,
                         key = server.id,
                         enabled = reorderEnabled,
                         modifier = Modifier.fillMaxWidth(),
-                        animateItemModifier = Modifier.animateItem(
-                            fadeInSpec = null,
-                            fadeOutSpec = null,
-                            placementSpec = folmeSpring(damping = 0.9f, response = 0.38f),
-                        ),
+                        animateItemModifier = animation,
                     ) { isDragging ->
                         ProxyServerListItem(
                             server = server,
@@ -255,7 +270,6 @@ private fun ProxyServerLazyGrid(
                             itemTextFormatter = itemTextFormatter,
                             groupState = groupState,
                             stateStore = stateStore,
-                            updateAppState = updateAppState,
                             navigator = navigator,
                             clipboard = clipboard,
                             context = context,
@@ -264,6 +278,8 @@ private fun ProxyServerLazyGrid(
                             messages = messages,
                             resultKey = resultKey,
                             onSelectedServerIdChange = onSelectedServerIdChange,
+                            testing = testing,
+                            onTest = onTest,
                             onDeleteServer = onDeleteServer,
                             onShowQrCode = onShowQrCode,
                             compact = compact,
@@ -281,11 +297,7 @@ private fun ProxyServerLazyGrid(
                 }
             }
         }
-        VerticalScrollBar(
-            adapter = rememberScrollBarAdapter(gridState),
-            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight(),
-            trackPadding = contentPadding,
-        )
+        PageScrollBar(gridState, contentPadding, topAppBarScrollBehavior)
     }
 }
 
@@ -300,7 +312,6 @@ private fun ProxyServerListItem(
     itemTextFormatter: ProxyServerListItemTextFormatter,
     groupState: ProxyServerListGroups,
     stateStore: AndroidAppStateStore,
-    updateAppState: ((AppState) -> AppState) -> Unit,
     navigator: Navigator,
     clipboard: Clipboard,
     context: android.content.Context,
@@ -309,6 +320,8 @@ private fun ProxyServerListItem(
     messages: ProxyServerListMessages,
     resultKey: String,
     onSelectedServerIdChange: (Int) -> Unit,
+    testing: Boolean,
+    onTest: () -> Unit,
     onDeleteServer: (ProxyServerState) -> Unit,
     onShowQrCode: (title: String, text: String) -> Unit,
     compact: Boolean,
@@ -335,6 +348,8 @@ private fun ProxyServerListItem(
 
     ProxyServerListItemCard(
         latency = latency,
+        testing = testing,
+        onTest = onTest,
         displayText = displayText,
         selected = selectedServerId == server.id,
         modifier = modifier,
@@ -346,16 +361,7 @@ private fun ProxyServerListItem(
         compact = compact,
         isDragging = isDragging,
         dragModifier = dragModifier,
-        onSelect = {
-            onSelectedServerIdChange(server.id)
-            updateAppState { state ->
-                if (state.selectedProxyServerId == server.id) {
-                    state
-                } else {
-                    state.copy(selectedProxyServerId = server.id)
-                }
-            }
-        },
+        onSelect = { onSelectedServerIdChange(server.id) },
         copyActions = copyActions,
         onCopyAction = { action ->
             scope.launch {
@@ -425,24 +431,5 @@ private data class ProxyServerQrCodeDialogState(
     val title: String,
     val text: String,
 )
-
-private fun List<ProxyServerState>.filterPageServers(
-    pageGroupId: Int,
-    pageIsAllGroupsSelected: Boolean,
-    visibleGroupIds: Set<Int>,
-    keyword: String,
-): List<ProxyServerState> {
-    return filter { server ->
-        val groupMatches = if (pageIsAllGroupsSelected) {
-            server.groupId in visibleGroupIds
-        } else {
-            server.groupId == pageGroupId
-        }
-        groupMatches && (
-            keyword.isEmpty() ||
-                server.server.getInfo().remarks.contains(keyword, ignoreCase = true)
-            )
-    }
-}
 
 private val ProxyServerListGridSpacing = 12.dp

@@ -4,6 +4,7 @@
 package features.subscription.runtime
 
 import features.subscription.resolveSubscriptionRequestHeaders
+import engine.network.ProxyCredentials
 import engine.network.withProxyAuthenticator
 import engine.network.toSocksProxy
 import android.content.Context
@@ -54,7 +55,7 @@ internal class AndroidSubscriptionFetcher(
                     proxy = proxy,
                     headers = resolveSubscriptionRequestHeaders(
                         options.requestHeaders,
-                    ) { installationHwid }.mapValues { (_, value) -> listOf(value) } + options.headers,
+                    ) { installationHwid }.mapValues { [_, value] -> listOf(value) } + options.headers,
                 )
             }.let { response ->
                 response.copy(
@@ -84,7 +85,7 @@ private fun fetchWithRedirects(
     url: URI,
     userAgent: String,
     agePublicKey: String?,
-    proxy: AndroidSubscriptionProxy?,
+    proxy: ProxyCredentials?,
     headers: Map<String, List<String>>,
 ): AndroidSubscriptionResponse {
     var currentUrl = url
@@ -99,7 +100,7 @@ private fun fetchWithRedirects(
                 connection.setRequestProperty("X-Age-Public-Key", publicKey)
             }
             connection.setEmbeddedBasicAuth()
-            currentHeaders.forEach { (name, values) ->
+            currentHeaders.forEach { [name, values] ->
                 values.forEachIndexed { index, value ->
                     if (index == 0) connection.setRequestProperty(name, value)
                     else connection.addRequestProperty(name, value)
@@ -144,7 +145,7 @@ private fun String.decryptAgeArmoredOrPassThrough(
     return ageCrypto.decryptArmored(this, normalizedSecretKey)
 }
 
-private fun URI.toConnection(proxy: AndroidSubscriptionProxy?): HttpURLConnection {
+private fun URI.toConnection(proxy: ProxyCredentials?): HttpURLConnection {
     val url = toSubscriptionRequestUrl()
     val connection = if (proxy == null) {
         url.openConnection()

@@ -27,7 +27,6 @@ data class OutboundObject(
     val protocol: String,
     val settings: JsonObject = buildJsonObject {},
     val streamSettings: JsonObject? = null,
-    val mux: JsonObject? = null,
 ) {
     fun toJsonObject(): JsonObject {
         return buildJsonObject {
@@ -35,7 +34,6 @@ data class OutboundObject(
             put("protocol", protocol)
             put("settings", settings)
             streamSettings?.let { put("streamSettings", it) }
-            mux?.let { put("mux", it) }
         }
     }
 }
@@ -119,7 +117,7 @@ private fun JsonObjectBuilder.putXdriveSettings(params: V2RayParameters) {
     val extra = params.xdriveExtra.toXrayJsonObjectOrNull("XDRIVE Extra")
     putJsonObject("xdriveSettings") {
         put("service", DefaultXdriveService)
-        extra?.forEach { (key, value) -> put(key, value) }
+        extra?.forEach { [key, value] -> put(key, value) }
         val service = params.xdriveService
         putIfNotBlank("service", if (service == "Google Drive") DefaultXdriveService else service)
         putIfNotBlank("remoteFolder", params.xdriveRemoteFolder)
@@ -129,7 +127,7 @@ private fun JsonObjectBuilder.putXdriveSettings(params: V2RayParameters) {
 
 internal fun V2RayParameters.rawHttpHeaders(): JsonObject = buildJsonObject {
     require(httpMethod.isNullOrBlank() || httpMethod.orEmpty().isHttpHeaderName())
-    headers.toXrayJsonObjectOrNull("HTTP headers")?.forEach { (name, value) ->
+    headers.toXrayJsonObjectOrNull("HTTP headers")?.forEach { [name, value] ->
         val values = if (value is JsonArray) value else JsonArray(listOf(value))
         require(name.isHttpHeaderName() && values.isNotEmpty() && values.all {
             it is JsonPrimitive && it.isString && it.content.isHttpHeaderValue()
@@ -250,7 +248,7 @@ internal fun String?.toXrayJsonObjectOrNull(fieldName: String): JsonObject? {
 // Xray uses map[string]string for WS and HTTPUpgrade. sing-box also permits lists.
 internal fun String?.toXrayHttpHeaders(fieldName: String): JsonObject? {
     val headers = toXrayJsonObjectOrNull(fieldName) ?: return null
-    return JsonObject(headers.mapValues { (name, value) ->
+    return JsonObject(headers.mapValues { [name, value] ->
         val item = if (value is JsonArray) value.singleOrNull() else value
         require(name.isHttpHeaderName() && item is JsonPrimitive && item.isString && item.content.isHttpHeaderValue()) {
             "$fieldName must contain one string per header"
@@ -270,7 +268,7 @@ private fun V2RayParameters.httpTransportHeaders(fieldName: String): XrayHttpTra
         ?: return XrayHttpTransportHeaders(host = explicitHost, headers = null)
     var hostHeader: String? = null
     val filteredHeaders = buildJsonObject {
-        parsedHeaders.forEach { (name, value) ->
+        parsedHeaders.forEach { [name, value] ->
             if (name.equals("Host", ignoreCase = true)) {
                 if (hostHeader.isNullOrBlank()) {
                     hostHeader = value.headerStringOrNull()

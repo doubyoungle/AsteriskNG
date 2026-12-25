@@ -3,8 +3,9 @@
 
 package features.settings.sheets
 
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -13,8 +14,8 @@ import app.R
 import ui.components.StringListEditor
 import engine.network.isCidrAddress
 import androidx.compose.ui.res.stringResource
-import top.yukonga.miuix.kmp.basic.TextButton
 import ui.components.AdaptiveBottomSheet
+import ui.components.sheetBottomInsetPadding
 import ui.text.formatTemplate
 import utils.toTrimmedNonEmptyList
 
@@ -43,29 +44,16 @@ internal fun PrivateAddressBottomSheet(
     onSave: (List<String>) -> Unit,
 ) {
     val sanitizedCidrs = selectedCidrs.sanitizePrivateAddressCidrs()
-    val invalidMessage = stringResource(R.string.settings_private_addresses_invalid)
+    val invalidMessage = stringResource(R.string.common_error_invalid_cidr)
 
     AdaptiveBottomSheet(
         show = show,
         title = stringResource(R.string.settings_private_addresses),
-        startAction = {
-            TextButton(
-                text = stringResource(R.string.common_cancel),
-                onClick = onDismissRequest,
-            )
-        },
-        endAction = {
-            TextButton(
-                text = stringResource(R.string.common_save),
-                onClick = { onSave(sanitizedCidrs) },
-            )
-        },
         onDismissRequest = onDismissRequest,
+        onSave = { onSave(sanitizedCidrs) },
     ) {
         LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 24.dp),
+            modifier = Modifier.fillMaxWidth(),
         ) {
             item {
                 StringListEditor(
@@ -74,9 +62,11 @@ internal fun PrivateAddressBottomSheet(
                     description = stringResource(R.string.settings_private_addresses_summary),
                     values = sanitizedCidrs,
                     onValuesChange = { onSelectedCidrsChange(it.sanitizePrivateAddressCidrs()) },
-                    emptyText = stringResource(R.string.settings_private_addresses_empty),
                     validateInput = { if (isCidrAddress(it)) null else invalidMessage },
                 )
+            }
+            item {
+                Spacer(Modifier.sheetBottomInsetPadding().height(24.dp))
             }
         }
     }

@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Only record blur backdrops on Android 13+ where RuntimeShader is available. -->
+    <uses-sdk tools:overrideLibrary="top.yukonga.miuix.kmp.blur" />
+
     <uses-feature
         android:name="android.hardware.camera"
         android:required="false" />
@@ -77,6 +80,16 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name="features.proxy.server.list.ProxySelectionActivity"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:finishOnCloseSystemDialogs="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme.ProxySelection" />
+
         <!--
             The launcher entry lives on an alias so it can be disabled to
             hide the app from the launcher without breaking deep links,
@@ -97,9 +110,8 @@
         <activity-alias
             android:name="features.quicksettings.ProxyQuickSettingsHomeActivity"
             android:exported="true"
-            android:label="@string/app_name"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
-            android:targetActivity=".MainActivity">
+            android:targetActivity="features.proxy.server.list.ProxySelectionActivity">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
             </intent-filter>
@@ -133,6 +145,17 @@
         <receiver
             android:name="features.boot.AutoConnectBootReceiver"
             android:enabled="false"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Remains enabled so an update can restore an existing ROOT traffic notification
+             before any activity opens. The receiver checks the saved notification setting. -->
+        <receiver
+            android:name="features.boot.TrafficStatsRestoreReceiver"
             android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -199,8 +222,8 @@
                 android:value="Completes a ROOT proxy operation from Quick Settings or the launcher widget, or stops the proxy from the traffic notification." />
         </service>
 
-        <!-- Receives runtime events from the ROOT supervisor to refresh a listening tile.
-             Closed tiles read the current status when the panel next opens; only root can deliver here. -->
+        <!-- ROOT events refresh the tile, launcher widget and traffic notification.
+             The VPN service also requests a widget refresh when its session ends. -->
         <receiver
             android:name="features.quicksettings.QuickSettingsTileRefreshReceiver"
             android:exported="false" />

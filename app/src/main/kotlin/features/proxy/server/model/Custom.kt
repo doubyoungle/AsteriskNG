@@ -33,18 +33,7 @@ data class Custom(
         throw UnsupportedOperationException("Custom proxy servers are converted by XrayConfigFactory")
     }
 
-    override fun update(other: ProxyServer<*>) {
-        if (other !is Custom) {
-            proxyServerTypeMismatch()
-        }
-        remarks = other.remarks
-        overrideAsteriskInboundAndDns = other.overrideAsteriskInboundAndDns
-        configJson = other.configJson
-    }
-
-    override fun validateBasic(): List<ProxyServerValidationIssue> = validateFull()
-
-    override fun validateFull(): List<ProxyServerValidationIssue> = buildList {
+    override fun validateBasic(): List<ProxyServerValidationIssue> = buildList {
         validateRemarks(remarks)
         validateCustomXrayConfigJson(configJson)
     }
@@ -111,13 +100,6 @@ internal fun customXrayConfigProxyOutboundEndpoint(value: String): CustomProxyOu
     return outbounds?.customProxyOutboundEndpoint()
 }
 
-internal fun customXrayConfigProxyServerHosts(value: String): List<String> {
-    val outbounds = runCatching {
-        parseCustomXrayConfigJsonObject(value)["outbounds"] as? JsonArray
-    }.getOrNull()
-    return outbounds?.customProxyServerHosts().orEmpty()
-}
-
 private fun customXrayConfigSummary(value: String): String {
     val outbounds = runCatching {
         parseCustomXrayConfigJsonObject(value)["outbounds"] as? JsonArray
@@ -136,7 +118,7 @@ private fun JsonArray.customProxyOutboundEndpoint(): CustomProxyOutboundEndpoint
         ?: outbounds.firstOrNull()?.toProxyOutboundEndpoint()
 }
 
-private fun JsonArray.customProxyServerHosts(): List<String> {
+internal fun JsonArray.customProxyServerHosts(): List<String> {
     return filterIsInstance<JsonObject>()
         .filter { outbound -> outbound.stringValue("tag") !in CustomInfrastructureOutboundTags }
         .flatMap { outbound -> outbound.proxyServerHosts() }
