@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.R
+import features.updater.AppUpdateSection
 import ui.components.BackNavigationIcon
 import androidx.compose.ui.res.stringResource
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -67,6 +68,9 @@ fun AboutPage(
                 }
                 item(key = "about_runtime") {
                     AboutRuntimeCard()
+                }
+                item(key = "app_update") {
+                    AppUpdateSection()
                 }
                 item(key = "about_other") {
                     AboutLinksCard(title = stringResource(R.string.about_other))
