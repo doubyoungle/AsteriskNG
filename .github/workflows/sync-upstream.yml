@@ -1,0 +1,39 @@
+name: Sync Upstream Release
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: sync-upstream-main
+
+jobs:
+  sync:
+    if: github.event.repository.fork && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+      - name: Merge latest upstream release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: Asterisk4Magisk/AsteriskNG
+        run: |
+          set -euo pipefail
+          tag="$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)"
+          echo "Latest upstream release: $tag"
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$tag"
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "Upstream release $tag is already included in main."
+            exit 0
+          fi
+          git -c user.name='github-actions[bot]' \
+              -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+              merge --no-edit FETCH_HEAD
+          git push origin HEAD:refs/heads/main
