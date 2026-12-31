@@ -25,7 +25,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.LocalNavigator
 import app.R
-import features.updater.AppUpdateSection
 import kotlinx.coroutines.delay
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -79,9 +78,7 @@ fun AboutPage(
                 item(key = "about_runtime") {
                     AboutRuntimeCard()
                 }
-                item(key = "app_update") {
-                    AppUpdateSection()
-                }
+                item(key = "app_update") { features.updater.AppUpdateSection() }
                 item(key = "about_other") {
                     AboutLinksCard(title = stringResource(R.string.about_other))
                 }

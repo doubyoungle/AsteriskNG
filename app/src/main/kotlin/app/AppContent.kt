@@ -50,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -151,17 +150,8 @@ fun AppContent(
     val backStack = rememberNavBackStack<Route>(Route.Main)
     val navigator = remember { Navigator(backStack) }
 
-    // A notification asked for a page before the composition existed; the request is queued
-    // in the application, so it is delivered here even when the app was started from the shade.
-    val activityApplication = LocalContext.current.applicationContext as? AsteriskApplication
-    LaunchedEffect(activityApplication, navigator) {
-        activityApplication?.navigationRequests?.collect { route ->
-            while (navigator.backStackSize() > 1 && navigator.current() !is Route.Main) navigator.pop()
-            navigator.push(route)
-        }
-    }
-
     MainScreenBackHandler(mainPagerState, navigator)
+    features.updater.AppUpdateEffect(navigator)
 
     val window = rememberAdaptiveWindow()
 
