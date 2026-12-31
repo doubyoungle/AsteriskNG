@@ -151,6 +151,7 @@ fun AppContent(
     val navigator = remember { Navigator(backStack) }
 
     MainScreenBackHandler(mainPagerState, navigator)
+    features.updater.AppUpdateEffect(navigator)
 
     val window = rememberAdaptiveWindow()
 

@@ -78,6 +78,7 @@ fun AboutPage(
                 item(key = "about_runtime") {
                     AboutRuntimeCard()
                 }
+                item(key = "app_update") { features.updater.AppUpdateSection() }
                 item(key = "about_other") {
                     AboutLinksCard(title = stringResource(R.string.about_other))
                 }

@@ -1,0 +1,149 @@
+name: Sync Upstream Release
+
+on:
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+    inputs:
+      check_only:
+        description: Test the merge and compile the selected ref with upstream changes, without pushing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency: sync-upstream-${{ inputs.check_only && github.ref || 'main' }}
+
+jobs:
+  merge:
+    if: github.event.repository.fork && (github.ref == 'refs/heads/main' || inputs.check_only)
+    runs-on: ubuntu-latest
+    outputs:
+      candidate: ${{ steps.merge.outputs.candidate }}
+      resolved: ${{ steps.merge.outputs.resolved }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test Kotlin import conflict resolution
+        run: python3 -B .github/scripts/test_merge_upstream.py
+      - name: Merge latest upstream release
+        id: merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: Asterisk4Magisk/AsteriskNG
+        run: |
+          set -euo pipefail
+          tag="$(gh api "repos/$UPSTREAM/releases/latest" --jq .tag_name)"
+          echo "Latest upstream release: $tag"
+          git fetch --no-tags "https://github.com/$UPSTREAM.git" "refs/tags/$tag"
+          if git merge-base --is-ancestor FETCH_HEAD HEAD; then
+            echo "Upstream release $tag is already included."
+            exit 0
+          fi
+          python3 -I .github/scripts/merge_upstream.py
+          git bundle create "$RUNNER_TEMP/sync.bundle" HEAD "^$GITHUB_SHA"
+          echo "candidate=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v7
+        if: steps.merge.outputs.candidate != ''
+        with:
+          name: sync-candidate
+          path: ${{ runner.temp }}/sync.bundle
+          if-no-files-found: error
+          retention-days: 1
+
+  compile:
+    needs: merge
+    if: inputs.check_only || needs.merge.outputs.resolved == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      CANDIDATE: ${{ needs.merge.outputs.candidate }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        if: env.CANDIDATE != ''
+        with:
+          name: sync-candidate
+          path: ${{ runner.temp }}
+      - name: Check out the exact merge and its submodules
+        run: |
+          set -euo pipefail
+          if [[ -n "$CANDIDATE" ]]; then
+            git fetch --no-tags "$RUNNER_TEMP/sync.bundle" HEAD
+            test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+            git switch --detach "$CANDIDATE"
+          fi
+          git submodule update --init --recursive
+      - uses: actions/setup-java@v6
+        with:
+          distribution: corretto
+          java-version: "27"
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-read-only: true
+      - uses: android-actions/setup-android@v4
+        with:
+          accept-android-sdk-licenses: false
+          packages: ""
+      - name: Install SDK and NDK versions from the merge
+        run: |
+          set -euo pipefail
+          config=buildSrc/src/main/kotlin/BuildConfig.kt
+          sdk="$(awk '$3 == "TARGET_SDK" { print $5 }' "$config")"
+          minor="$(awk '$3 == "TARGET_SDK_MINOR" { print $5 }' "$config")"
+          tools="$(awk -F '"' '/const val BUILD_TOOLS_VERSION =/ { print $2 }' "$config")"
+          ndk="$(awk -F '"' '/const val NDK_VERSION =/ { print $2 }' "$config")"
+          android_sdk=(android --no-metrics --sdk="$ANDROID_HOME" sdk)
+          packages="$("${android_sdk[@]}" list --all | awk '{ print $1 }')"
+          platform="platforms/android-$sdk"
+          if ! grep -Fxq "$platform" <<< "$packages"; then
+            platform="$platform.0"
+          fi
+          "${android_sdk[@]}" install platform-tools "$platform" "platforms/android-$sdk.$minor" "build-tools/$tools" "ndk/$ndk"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/$ndk" >> "$GITHUB_ENV"
+      - name: Compile release and run debug unit tests
+        env:
+          CHECK_ONLY: ${{ inputs.check_only }}
+        run: |
+          set -euo pipefail
+          tasks=(:app:compileReleaseKotlin :app:testDebugUnitTest)
+          if [[ "$CHECK_ONLY" == true ]]; then
+            tasks+=(:app:assembleRelease :app:lintDebug)
+          fi
+          bash ./gradlew --no-daemon "${tasks[@]}"
+
+  # Build code never has write credentials. Only a clean merge may skip compilation.
+  push:
+    needs: [merge, compile]
+    if: >-
+      !cancelled() && !inputs.check_only && github.ref == 'refs/heads/main' &&
+      needs.merge.result == 'success' && needs.merge.outputs.candidate != '' &&
+      (needs.compile.result == 'success' ||
+       (needs.merge.outputs.resolved == 'false' && needs.compile.result == 'skipped'))
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.UPSTREAM_SYNC_TOKEN || github.token }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: sync-candidate
+          path: ${{ runner.temp }}
+      - name: Push the recorded commit without force
+        env:
+          CANDIDATE: ${{ needs.merge.outputs.candidate }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags "$RUNNER_TEMP/sync.bundle" HEAD
+          test "$(git rev-parse FETCH_HEAD)" = "$CANDIDATE"
+          git push origin "$CANDIDATE:refs/heads/main"
