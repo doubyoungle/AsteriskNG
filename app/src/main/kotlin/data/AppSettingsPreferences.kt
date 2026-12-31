@@ -105,6 +105,10 @@ internal class AppSettingsPreferences(
                 KeyEnableVpnPrivateAddressBypass,
                 defaults.enableVpnPrivateAddressBypass,
             ),
+            enableVpnAppBypass = preferences.getBoolean(
+                KeyEnableVpnAppBypass,
+                defaults.enableVpnAppBypass,
+            ),
             enableVpnAppendHttpProxy = preferences.getBoolean(
                 KeyEnableVpnAppendHttpProxy,
                 defaults.enableVpnAppendHttpProxy,
@@ -237,9 +241,9 @@ internal class AppSettingsPreferences(
                 KeyEnableRootEbpfDirectCidrBypass,
                 defaults.enableRootEbpfDirectCidrBypass,
             ),
-            enableRootDeepSleep = preferences.getBoolean(
-                KeyEnableRootDeepSleep,
-                defaults.enableRootDeepSleep,
+            enableRootSleepSupport = preferences.getBoolean(
+                KeyEnableRootSleepSupport,
+                defaults.enableRootSleepSupport,
             ),
             enableRootFakeIcmp = preferences.getBoolean(
                 KeyEnableRootFakeIcmp,
@@ -288,6 +292,7 @@ internal class AppSettingsPreferences(
             .putString(KeyLocalProxyUsername, state.localProxyUsername)
             .putString(KeyLocalProxyPassword, state.localProxyPassword)
             .putBoolean(KeyEnableVpnPrivateAddressBypass, state.enableVpnPrivateAddressBypass)
+            .putBoolean(KeyEnableVpnAppBypass, state.enableVpnAppBypass)
             .putBoolean(KeyEnableVpnAppendHttpProxy, state.enableVpnAppendHttpProxy)
             .putBoolean(KeyEnableVpnHevTun, state.enableVpnHevTun)
             .putBoolean(KeyEnableAutoConnect, state.enableAutoConnect)
@@ -350,7 +355,7 @@ internal class AppSettingsPreferences(
             .putBoolean(KeyEnableAppListEnhancement, state.enableAppListEnhancement)
             .putBoolean(KeyEnableRootEbpfRules, state.enableRootEbpfRules)
             .putBoolean(KeyEnableRootEbpfDirectCidrBypass, state.enableRootEbpfDirectCidrBypass)
-            .putBoolean(KeyEnableRootDeepSleep, state.enableRootDeepSleep)
+            .putBoolean(KeyEnableRootSleepSupport, state.enableRootSleepSupport)
             .putBoolean(KeyEnableRootFakeIcmp, state.enableRootFakeIcmp)
             .putBoolean(KeyEnableRootIpv6Disabler, state.enableRootIpv6Disabler)
             .putString(KeyBpf2SocksBridgePort, state.bpf2SocksBridgePort)
@@ -516,6 +521,7 @@ private const val KeyLocalProxyListenAllInterfaces = "local_proxy_listen_all_int
 private const val KeyLocalProxyUsername = "local_proxy_username"
 private const val KeyLocalProxyPassword = "local_proxy_password"
 private const val KeyEnableVpnPrivateAddressBypass = "enable_vpn_private_address_bypass"
+private const val KeyEnableVpnAppBypass = "enable_vpn_app_bypass"
 private const val KeyEnableVpnAppendHttpProxy = "enable_vpn_append_http_proxy"
 private const val KeyEnableVpnHevTun = "enable_vpn_hev_tun"
 private const val KeyEnableAutoConnect = "enable_auto_connect"
@@ -578,7 +584,7 @@ private const val KeyEnableRootBootScript = "enable_root_boot_script"
 private const val KeyEnableAppListEnhancement = "enable_app_list_enhancement"
 private const val KeyEnableRootEbpfRules = "enable_root_ebpf_rules"
 private const val KeyEnableRootEbpfDirectCidrBypass = "enable_root_ebpf_direct_cidr_bypass"
-private const val KeyEnableRootDeepSleep = "enable_root_deep_sleep"
+private const val KeyEnableRootSleepSupport = "enable_root_sleep_support"
 private const val KeyEnableRootFakeIcmp = "enable_root_fake_icmp"
 private const val KeyEnableRootIpv6Disabler = "enable_root_ipv6_disabler"
 private const val KeyBpf2SocksBridgePort = "bpf2socks_bridge_port"

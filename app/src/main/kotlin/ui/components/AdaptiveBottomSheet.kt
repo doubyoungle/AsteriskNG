@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
@@ -71,19 +72,21 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.Close1
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.layout.BottomSheetDefaults
-import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayBottomSheet
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.DialogLayout
+import ui.GlassCapsuleShape
+import ui.layout.EditorEntryTransition
+import ui.layout.InlineEditorPane
 import ui.layout.LocalAdaptiveWindow
 import ui.layout.LocalSheetHandlesHorizontalInsets
+import ui.layout.PageGap
 import ui.layout.PopupLayer
 import ui.layout.avoidFold
 
 private val SheetActionSize = 48.dp
-private val SheetActionShape = GlassShape(SheetActionSize / 2)
 
 @Composable
 internal fun Modifier.sheetHorizontalInsets(insideMargin: Dp): Modifier {
@@ -96,6 +99,49 @@ internal fun Modifier.sheetHorizontalInsets(insideMargin: Dp): Modifier {
 @Composable
 internal fun Modifier.sheetBottomInsetPadding(): Modifier =
     windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+
+@Composable
+internal fun AdaptiveEditor(
+    show: Boolean,
+    inline: Boolean,
+    selectedId: Int?,
+    title: String,
+    onDismissRequest: () -> Unit,
+    onSave: () -> Unit,
+    saveEnabled: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    if (!inline) {
+        AdaptiveBottomSheet(
+            show = show,
+            title = title,
+            onDismissRequest = onDismissRequest,
+            onSave = onSave,
+            saveEnabled = saveEnabled,
+            content = content,
+        )
+        return
+    }
+
+    InlineEditorPane(show = show, modifier = modifier) {
+        EditorEntryTransition(selectedId = selectedId, animateChanges = show) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                insideMargin = PaddingValues(PageGap),
+                colors = CardDefaults.defaultColors(
+                    color = MiuixTheme.colorScheme.background,
+                    contentColor = MiuixTheme.colorScheme.onBackground,
+                ),
+            ) {
+                Column {
+                    EditorHeader(title, onDismissRequest, onSave, saveEnabled)
+                    Box(Modifier.weight(1f, fill = false).padding(top = PageGap)) { content() }
+                }
+            }
+        }
+    }
+}
 
 @Composable
 internal fun AdaptiveBottomSheet(
@@ -117,7 +163,7 @@ internal fun AdaptiveBottomSheet(
         }
     }
     val header: @Composable () -> Unit = {
-        AsteriskSheetHeader(title, onDismissRequest, onSave, saveEnabled, savingLabel)
+        EditorHeader(title, onDismissRequest, onSave, saveEnabled, savingLabel)
     }
     if (!window.hasSeparatingFold) {
         val insets = Modifier.sheetHorizontalInsets(BottomSheetDefaults.insideMargin.width)
@@ -153,12 +199,12 @@ internal fun AdaptiveBottomSheet(
 }
 
 @Composable
-private fun AsteriskSheetHeader(
+private fun EditorHeader(
     title: String,
     onDismissRequest: () -> Unit,
     onSave: () -> Unit,
     saveEnabled: Boolean,
-    savingLabel: String?,
+    savingLabel: String? = null,
 ) {
     val compact = LocalAdaptiveWindow.current.hasSeparatingFold
     Row(
@@ -236,7 +282,7 @@ internal fun SheetActionButton(
             onClick = onClick,
             modifier = modifier,
             size = SheetActionSize,
-            shape = SheetActionShape,
+            shape = GlassCapsuleShape,
             content = icon,
         )
     } else {
@@ -246,8 +292,8 @@ internal fun SheetActionButton(
 
 @Composable
 private fun Modifier.inactiveSheetAction(): Modifier = this
-    .background(MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f), SheetActionShape)
-    .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f), SheetActionShape)
+    .background(MiuixTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.5f), GlassCapsuleShape)
+    .border(1.dp, MiuixTheme.colorScheme.onSurface.copy(alpha = 0.08f), GlassCapsuleShape)
 
 @Composable
 internal fun AnimatedFoldDialog(

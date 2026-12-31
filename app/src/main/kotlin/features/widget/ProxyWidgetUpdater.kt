@@ -30,6 +30,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.cancellation.CancellationException
+import kotlin.time.Duration.Companion.milliseconds
+
+/** Crossing between the launcher widget and the app UI. */
+internal object ProxyWidgetContract {
+    const val ActionShowWidgetError = "features.widget.action.SHOW_WIDGET_ERROR"
+}
 
 private enum class ProxyWidgetState {
     Connecting,
@@ -82,7 +88,7 @@ internal object ProxyWidgetUpdater {
             scope.launch {
                 try {
                     // A ROOT status read may wait on a toggle beyond the broadcast deadline.
-                    withTimeoutOrNull(BroadcastRefreshTimeoutMillis) { refreshJob.join() }
+                    withTimeoutOrNull(BroadcastRefreshTimeoutMillis.milliseconds) { refreshJob.join() }
                     additionalWork?.join()
                 } finally {
                     pendingResult.finish()

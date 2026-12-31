@@ -3,7 +3,6 @@
 
 package features.subscription.usecase
 
-import utils.toLogHost
 import app.AppState
 import app.SubscriptionGroupState
 import engine.xray.configuredLocalProxy
@@ -16,6 +15,7 @@ import features.proxy.server.usecase.ProxyServerImportSource
 import features.proxy.server.usecase.ProxyServerListSubscriptionFailure
 import features.proxy.server.usecase.ProxyServerListSubscriptionUpdate
 import features.proxy.server.usecase.ProxyServerListSubscriptionUpdateResult
+import features.proxy.server.usecase.SubscriptionGroupUpdateResult
 import features.proxy.server.usecase.importProxyServersFromText
 import features.proxy.server.usecase.subscriptionFetchIdentity
 import features.subscription.compileSubscriptionAliasFilter
@@ -23,6 +23,7 @@ import features.subscription.runtime.AndroidSubscriptionFetchOptions
 import features.subscription.runtime.AndroidSubscriptionResponse
 import features.subscription.runtime.AndroidSubscriptionFetcher
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
@@ -36,10 +37,12 @@ private const val LogTag = "SubscriptionUpdateUseCase"
 internal suspend fun updateSubscriptions(
     groups: List<SubscriptionGroupState>,
     subscriptionFetcher: AndroidSubscriptionFetcher,
+    logFailures: Boolean = true,
     fetchOptions: (SubscriptionGroupState) -> AndroidSubscriptionFetchOptions,
 ): ProxyServerListSubscriptionUpdateResult = updateSubscriptions(
     groups = groups,
     fetchOptions = fetchOptions,
+    logFailures = logFailures,
     fetchResponse = { url, userAgent, options ->
         subscriptionFetcher.fetchSubscription(url, userAgent, options)
     },
@@ -50,10 +53,11 @@ internal suspend fun updateSubscriptions(
     fetchOptions: (SubscriptionGroupState) -> AndroidSubscriptionFetchOptions,
     fetchResponse: suspend (String, String, AndroidSubscriptionFetchOptions) -> AndroidSubscriptionResponse,
     coordinator: SubscriptionUpdateCoordinator = DefaultSubscriptionUpdateCoordinator,
+    logFailures: Boolean = true,
 ): ProxyServerListSubscriptionUpdateResult = supervisorScope {
     val results = groups.map { group ->
         async {
-            group to coordinator.withGroup(group.id) {
+            coordinator.withGroup(group.id) {
                 updateSubscriptionGroup(
                     group = group,
                     fetchResponse = fetchResponse,
@@ -62,15 +66,17 @@ internal suspend fun updateSubscriptions(
             }
         }
     }.awaitAll()
-    val updates = results
-        .mapNotNull { [_, result] -> result.getOrNull() }
-    val failures = results.mapNotNull { [group, result] ->
-        result.exceptionOrNull()?.let { error ->
-            ProxyServerListSubscriptionFailure(groupId = group.id, error = error)
-        }
+    val failures = results.filterIsInstance<ProxyServerListSubscriptionFailure>()
+    if (logFailures && failures.isNotEmpty()) {
+        val first = failures.first()
+        AndroidAppLogger.warn(
+            LogTag,
+            "Subscription update failures | failed=${failures.size} total=${results.size} " +
+                "firstType=${first.error.javaClass.simpleName}",
+        )
     }
     ProxyServerListSubscriptionUpdateResult(
-        updates = updates,
+        updates = results.filterIsInstance<ProxyServerListSubscriptionUpdate>(),
         failures = failures,
         updatedAtMillis = Clock.System.now().toEpochMilliseconds(),
     )
@@ -80,8 +86,9 @@ private suspend fun updateSubscriptionGroup(
     group: SubscriptionGroupState,
     fetchResponse: suspend (String, String, AndroidSubscriptionFetchOptions) -> AndroidSubscriptionResponse,
     fetchOptions: AndroidSubscriptionFetchOptions,
-): Result<ProxyServerListSubscriptionUpdate> {
-    return runCatching {
+): SubscriptionGroupUpdateResult {
+    var skippedInsecureCount = 0
+    return try {
         val aliasFilter = group.aliasFilter.compileSubscriptionAliasFilter()
         val response = fetchResponse(group.url, group.userAgent, fetchOptions)
         val text = response.text
@@ -96,9 +103,10 @@ private suspend fun updateSubscriptionGroup(
                 ).text
             },
         )
+        skippedInsecureCount = importResult.skippedInsecureCount
         require(importResult.servers.isNotEmpty()) {
-            "Subscription update imported no proxy servers " +
-                "parsedProxyServerCount=${importResult.urlCount} responseLength=${text.length}"
+            "Subscription update imported no proxy servers parsedProxyServerCount=${importResult.urlCount} " +
+                "skippedInsecureCount=$skippedInsecureCount responseLength=${text.length}"
         }
         ProxyServerListSubscriptionUpdate(
             groupId = group.id,
@@ -106,13 +114,12 @@ private suspend fun updateSubscriptionGroup(
             urlCount = importResult.urlCount,
             servers = aliasFilter?.let(importResult.servers::filterSubscriptionAliases) ?: importResult.servers,
             remoteName = response.remoteName,
+            skippedInsecureCount = skippedInsecureCount,
         )
-    }.onFailure { error ->
-        AndroidAppLogger.warn(
-            LogTag,
-            "Subscription update failed ${group.logIdentity()}",
-            error,
-        )
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        ProxyServerListSubscriptionFailure(group.id, error, skippedInsecureCount)
     }
 }
 
@@ -161,16 +168,14 @@ internal fun subscriptionUpdateMessage(
     result: ProxyServerListSubscriptionUpdateResult,
     successTemplate: String,
     failedTemplate: String,
+    skippedInsecureTemplate: String,
 ): String {
     val template = if (result.failedGroupCount > 0) failedTemplate else successTemplate
-    return template.formatTemplate(
+    val message = template.formatTemplate(
         "groupCount" to result.updatedGroupCount,
         "failedCount" to result.failedGroupCount,
         "serverCount" to result.importedServerCount,
     )
-}
-
-private fun SubscriptionGroupState.logIdentity(): String {
-    return "groupId=$id groupName=${name.ifBlank { "<blank>" }} " +
-        "urlHost=${url.toLogHost()} userAgent=${userAgent.ifBlank { "<blank>" }}"
+    val skipped = result.skippedInsecureCount
+    return if (skipped > 0) message + "\n" + skippedInsecureTemplate.formatTemplate("count" to skipped) else message
 }

@@ -6,6 +6,7 @@ package ui
 import android.app.Activity
 import android.content.res.Resources
 import android.os.Build
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -23,6 +24,7 @@ import app.modes.ColorModeThemeDark
 import app.modes.ColorModeThemeLight
 import app.modes.ColorModeThemeSystem
 import app.modes.normalizeColorMode
+import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.theme.ColorSchemeMode
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.ThemeColorSpec
@@ -30,6 +32,7 @@ import top.yukonga.miuix.kmp.theme.ThemeController
 import top.yukonga.miuix.kmp.theme.ThemePaletteStyle
 
 private val LocalResolvedDarkTheme = compositionLocalOf { false }
+internal val GlassCapsuleShape = CornerSize(50).let { GlassShape(it, it, it, it) }
 
 @Composable
 fun AppTheme(
@@ -87,6 +90,9 @@ fun AppTheme(
 
 @Composable
 fun isInDarkTheme(): Boolean = LocalResolvedDarkTheme.current
+
+@Composable
+internal fun selectionTint(): Color = MiuixTheme.colorScheme.primary.copy(alpha = 0.14f)
 
 @Composable
 private fun SynchronizeSplashTheme(colorMode: Int) {

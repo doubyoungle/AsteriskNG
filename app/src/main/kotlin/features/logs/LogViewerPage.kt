@@ -5,7 +5,6 @@ package features.logs
 
 import android.content.Context
 import android.net.Uri
-import app.LocalIsWideScreen
 import app.LocalNavigator
 import app.LocalAppServices
 import androidx.compose.foundation.layout.Box
@@ -44,6 +43,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Share
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import ui.layout.AdaptiveTopAppBar
 import ui.text.formatTemplate
+import ui.layout.PageNotice
 import ui.layout.PageScaffold
 import ui.layout.PageScrollBar
 import ui.layout.pageContentPaddingWithCutout
@@ -104,7 +104,6 @@ private fun LogViewerPage(
     showLogMetadata: Boolean = false,
     onClear: suspend () -> Unit = {},
 ) {
-    val isWideScreen = LocalIsWideScreen.current
     val navigator = LocalNavigator.current
     val clipboard = LocalClipboard.current
     val context = LocalContext.current
@@ -133,7 +132,6 @@ private fun LogViewerPage(
             AdaptiveTopAppBar(
                 title = title,
                 subtitle = stringResource(R.string.logs_count).formatTemplate("count" to logEntries.size),
-                isWideScreen = isWideScreen,
                 scrollBehavior = topAppBarScrollBehavior,
                 navigationIcon = {
                     BackNavigationIcon(
@@ -185,7 +183,6 @@ private fun LogViewerPage(
         val contentPadding = pageContentPaddingWithCutout(
             innerPadding = innerPadding,
             outerPadding = padding,
-            isWideScreen = isWideScreen,
         )
         val listPadding = PaddingValues(bottom = 12.dp)
 
@@ -234,9 +231,7 @@ private fun LogViewerPage(
                             contentPadding = listPadding,
                         ) {
                             if (displayedLogEntries.isEmpty()) {
-                                item(key = "log_empty") {
-                                    LogEmptyCard()
-                                }
+                                item(key = "log_empty") { PageNotice() }
                             } else {
                                 items(
                                     items = displayedLogEntries,

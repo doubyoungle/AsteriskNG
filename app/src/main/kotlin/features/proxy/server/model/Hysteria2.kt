@@ -13,11 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import utils.proxyUrlHost
-import utils.proxyUrlRemarks
 import utils.putIfNotBlank
-import utils.setProxyUrlHost
-import utils.userInfoOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -101,10 +97,9 @@ data class Hysteria2(
         )
     }
 
-    override fun parse(url: Url): Hysteria2 = parse(url.toString())
+    override fun parse(url: Url): Hysteria2 = parse(parseHysteria2Url(url.toString()))
 
-    internal fun parse(value: String): Hysteria2 {
-        val parsed = parseHysteria2Url(value)
+    internal fun parse(parsed: Hysteria2Url): Hysteria2 {
         val url = parsed.url
         //standard
         this.remarks = url.proxyUrlRemarks()
@@ -122,10 +117,7 @@ data class Hysteria2(
         require(url.parameters["security"].orEmpty().lowercase() in setOf("", "none", "tls")) {
             "Unsupported Hysteria2 security"
         }
-        require(!url.hasInsecureTlsFlag()) {
-            "Hysteria2 insecure is not supported"
-        }
-        this.pinSHA256 = url.parameters["pinSHA256"] ?: ""
+        this.pinSHA256 = url.parameters["pinSHA256"].orEmpty()
         this.alpn = url.parameters["alpn"].orEmpty()
         this.fp = url.parameters["fp"].orEmpty()
         this.ech = url.parameters["ech"].orEmpty().replace(' ', '+')

@@ -12,7 +12,7 @@ import features.subscription.DefaultSubscriptionGroupId
 import features.subscription.SubscriptionInstallConfig
 import features.subscription.runtime.AndroidSubscriptionFetcher
 import ui.text.formatTemplate
-import utils.nameFromSubscriptionUrl
+import features.subscription.nameFromSubscriptionUrl
 
 internal data class SubscriptionInstallResult(
     val updateResult: ProxyServerListSubscriptionUpdateResult,
@@ -52,11 +52,13 @@ internal fun subscriptionInstallMessage(
     existingUrlTemplate: String,
     successTemplate: String,
     failedTemplate: String,
+    skippedInsecureTemplate: String,
 ): String {
     val updateMessage = subscriptionUpdateMessage(
         result = result.updateResult,
         successTemplate = successTemplate,
         failedTemplate = failedTemplate,
+        skippedInsecureTemplate = skippedInsecureTemplate,
     )
     val existingGroupName = result.existingGroupName ?: return updateMessage
     return listOf(

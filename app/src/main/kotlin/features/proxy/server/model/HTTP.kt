@@ -6,12 +6,10 @@ package features.proxy.server.model
 import io.ktor.http.URLProtocol
 import io.ktor.http.Url
 import kotlinx.serialization.Serializable
-import utils.proxyUrlHost
-import utils.proxyUrlRemarks
 
 private val HttpProxyOptions = setOf(
     "type", "network", "headertype", "header_type", "security", "tls", "sni", "peer",
-    "fp", "alpn", "ech", "pcs", "vcn",
+    "fp", "alpn", "ech", "pcs", "pinsha256", "vcn",
 ) + ProxyUrlInsecureKeys.map { it.lowercase() }
 
 @Serializable

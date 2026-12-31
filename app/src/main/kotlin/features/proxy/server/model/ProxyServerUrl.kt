@@ -1,18 +1,11 @@
 // Copyright 2026, AsteriskNG contributors
 // SPDX-License-Identifier: GPL-3.0
 
-package utils
+package features.proxy.server.model
 
 import io.ktor.http.URLBuilder
 import io.ktor.http.Url
-import io.ktor.http.decodeURLQueryComponent
-import java.net.URI
-
-internal fun String.decodeUrlComponentPreservingPlus(): String {
-    return runCatching {
-        decodeURLQueryComponent(plusIsSpace = false)
-    }.getOrElse { this }
-}
+import utils.decodeUrlComponentPreservingPlus
 
 /** Split a legacy host:port or [IPv6]:port. The caller validates the port. */
 internal fun parseHostPort(value: String): Pair<String, String>? {
@@ -54,11 +47,4 @@ internal fun Url.proxyUrlRemarks(): String {
 
 internal fun String.toProxyUrlRemarks(): String {
     return decodeUrlComponentPreservingPlus().ifBlank { "none" }
-}
-
-internal fun String.toLogHost(): String {
-    return runCatching { URI(this).host }
-        .getOrNull()
-        ?.takeIf(String::isNotBlank)
-        ?: "<unknown>"
 }

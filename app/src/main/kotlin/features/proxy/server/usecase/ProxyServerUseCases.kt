@@ -27,7 +27,9 @@ import features.proxy.server.model.usesXdrive
 import features.proxy.server.usecase.importer.ImportedSubscriptionGroup
 import features.proxy.server.usecase.importer.ImportedExplicitGroup
 import ui.text.formatTemplate
-import utils.resolveSubscriptionName
+import features.subscription.resolveSubscriptionName
+
+internal sealed interface SubscriptionGroupUpdateResult
 
 internal data class ProxyServerListSubscriptionUpdate(
     val groupId: Int,
@@ -36,7 +38,8 @@ internal data class ProxyServerListSubscriptionUpdate(
     val servers: List<ProxyServer<*>>,
     // Decoded `Content-Disposition` filename of the subscription response.
     val remoteName: String? = null,
-)
+    val skippedInsecureCount: Int = 0,
+) : SubscriptionGroupUpdateResult
 
 internal data class SubscriptionGroupFetchIdentity(
     val url: String,
@@ -65,7 +68,8 @@ internal fun SubscriptionGroupState.subscriptionFetchIdentity(): SubscriptionGro
 internal data class ProxyServerListSubscriptionFailure(
     val groupId: Int,
     val error: Throwable,
-)
+    val skippedInsecureCount: Int = 0,
+) : SubscriptionGroupUpdateResult
 
 internal data class ProxyServerListSubscriptionUpdateResult(
     val updates: List<ProxyServerListSubscriptionUpdate>,
@@ -75,17 +79,12 @@ internal data class ProxyServerListSubscriptionUpdateResult(
     val updatedGroupCount: Int = updates.size
     val failedGroupCount: Int = failures.size
     val importedServerCount: Int = updates.sumOf { update -> update.servers.size }
+    val skippedInsecureCount: Int = updates.sumOf { it.skippedInsecureCount } + failures.sumOf { it.skippedInsecureCount }
 }
 
 internal data class ProxyServerListDuplicateDeleteResult(
     val servers: List<ProxyServerState>,
     val removedCount: Int,
-)
-
-internal data class ProxyServerListInvalidDeleteResult(
-    val servers: List<ProxyServerState>,
-    val removedCount: Int,
-    val removedServerIds: Set<Int>,
 )
 
 internal fun AppState.withImportedProxyServers(
@@ -167,7 +166,7 @@ internal fun AppState.withSavedProxyServer(
 
 /**
  * Apply fetched subscription servers. A group whose name is still blank is
- * auto-named from the response (see utils.SubscriptionNaming, shared with
+ * auto-named from the response (see features.subscription.SubscriptionNaming, shared with
  * AsteriskBOX); [duplicateNameTemplate] builds the `{name}({ordinal})`
  * collision suffix. A non-blank name is never changed.
  */
@@ -335,24 +334,12 @@ internal fun List<ProxyServerState>.deleteDuplicateServersInGroup(
     )
 }
 
-internal fun List<ProxyServerState>.deleteInvalidServersInGroup(
-    currentGroupServerIds: Set<Int>,
-): ProxyServerListInvalidDeleteResult {
-    val invalidServerIds = asSequence()
+internal fun List<ProxyServerState>.invalidServerIdsInGroup(currentGroupServerIds: Set<Int>): Set<Int> {
+    return asSequence()
         .filter { server -> server.id in currentGroupServerIds }
         .filter { server -> server.server.validateFull().isNotEmpty() }
         .map { server -> server.id }
         .toSet()
-
-    return ProxyServerListInvalidDeleteResult(
-        servers = if (invalidServerIds.isEmpty()) {
-            this
-        } else {
-            filterNot { server -> server.id in invalidServerIds }
-        },
-        removedCount = invalidServerIds.size,
-        removedServerIds = invalidServerIds,
-    )
 }
 
 internal fun AppState.withDeletedProxyServers(deletedServerIds: Set<Int>): AppState {

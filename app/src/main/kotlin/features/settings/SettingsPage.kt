@@ -20,13 +20,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.LocalAppServices
 import app.LocalAppStateStore
-import app.LocalIsWideScreen
 import app.LocalNavigator
 import app.LocalUpdateAppState
 import app.ProjectInfo
@@ -54,6 +52,7 @@ import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import ui.KeyColors
 import ui.layout.AdaptiveTopAppBar
 import ui.layout.LocalAdaptiveWindow
+import ui.layout.canShowTwoColumns
 import ui.layout.PageScaffold
 import ui.layout.PageScrollBar
 import ui.layout.pageContentPaddingWithCutout
@@ -65,15 +64,13 @@ import ui.layout.pageScrollModifiers
 fun SettingsPage(
     padding: PaddingValues,
 ) {
-    val isWideScreen = LocalIsWideScreen.current
     val topAppBarScrollBehavior = MiuixScrollBehavior()
 
     PageScaffold(
         topBar = {
             AdaptiveTopAppBar(
                 title = stringResource(R.string.settings_title),
-                modifier = if (isWideScreen) Modifier.pageReadableWidth() else Modifier,
-                isWideScreen = isWideScreen,
+                modifier = if (LocalAdaptiveWindow.current.supportsWideContent) Modifier.pageReadableWidth() else Modifier,
                 scrollBehavior = topAppBarScrollBehavior,
                 subtitle = "v${ProjectInfo.VERSION_NAME} (${ProjectInfo.VERSION_CODE})",
             )
@@ -94,7 +91,6 @@ private fun SettingsContent(
     topAppBarScrollBehavior: ScrollBehavior,
 ) {
     val appState by LocalAppStateStore.current.collectAppState()
-    val isWideScreen = LocalIsWideScreen.current
     val updateAppState = LocalUpdateAppState.current
     val navigator = LocalNavigator.current
     val services = LocalAppServices.current
@@ -115,7 +111,6 @@ private fun SettingsContent(
     val contentPadding = pageContentPaddingWithCutout(
         innerPadding = innerPadding,
         outerPadding = outerPadding,
-        isWideScreen = isWideScreen,
     )
     val listPadding = pageListPadding(contentPadding)
 
@@ -182,40 +177,13 @@ private fun SettingsContent(
         val direction = LocalLayoutDirection.current
         val availableWidth = maxWidth - listPadding.calculateStartPadding(direction) -
             listPadding.calculateEndPadding(direction)
-        val useTwoColumns = LocalAdaptiveWindow.current.showTwoColumns &&
-            availableWidth >= 720.dp && LocalDensity.current.fontScale <= 1.3f
+        val useTwoColumns = availableWidth >= 720.dp && canShowTwoColumns()
         val activeGridState = if (useTwoColumns) wideGridState else gridState
         val sections = SettingsPageSections().apply {
-            settingsSection("settings_theme") {
-                SettingsThemeSection(
-                    colorModeOptions = colorModeOptions,
-                    colorMode = appState.colorMode,
-                    keyColorOptions = keyColorOptions,
-                    seedIndex = appState.seedIndex,
-                    languageOptions = languageOptions,
-                    languageMode = appState.languageMode,
-                    isThemeColorMode = isThemeColorMode,
-                    onColorModeChange = { index -> updateAppState { state -> state.copy(colorMode = index) } },
-                    onSeedIndexChange = { index -> updateAppState { state -> state.copy(seedIndex = index) } },
-                    onLanguageModeChange = { index -> updateAppState { state -> state.copy(languageMode = index) } },
-                )
-            }
-            settingsSection("settings_general") {
-                SettingsSubscriptionsSection(
-                    enableAllProxyGroup = appState.enableAllProxyGroup,
-                    enableDeletionConfirmation = appState.enableDeletionConfirmation,
+            settingsSection("settings_general", SettingsColumn.Start) {
+                SettingsGeneralSection(
                     onOpenGroupManagement = { navigator.push(Route.SubscriptionGroupList) },
                     onOpenResourceManagement = { navigator.push(Route.ResourceManagement) },
-                    onEnableAllProxyGroupChange = { enabled ->
-                        updateAppState { state -> state.copy(enableAllProxyGroup = enabled) }
-                    },
-                    onEnableDeletionConfirmationChange = { enabled ->
-                        updateAppState { state -> state.copy(enableDeletionConfirmation = enabled) }
-                    },
-                )
-            }
-            settingsSection("settings_core") {
-                SettingsCoreSection(
                     enableSniffing = appState.enableSniffing,
                     enableSniffingRouteOnly = appState.enableSniffingRouteOnly,
                     coreLogLevel = appState.coreLogLevel,
@@ -235,7 +203,7 @@ private fun SettingsContent(
                     },
                 )
             }
-            settingsSection("settings_run_mode") {
+            settingsSection("settings_run_mode", SettingsColumn.End) {
                 SettingsAdvancedSection(
                     enableBroadcastControl = appState.enableBroadcastControl,
                     enableIpv6 = appState.enableIpv6,
@@ -287,12 +255,13 @@ private fun SettingsContent(
                     },
                 )
             }
-            settingsSection("settings_proxy") {
+            settingsSection("settings_proxy", SettingsColumn.End) {
                 SettingsProxyModeSections(
                     runMode = appState.runMode,
                     localProxySettingsSummary = localProxySettingsSummary,
                     enableTrafficStatsNotification = appState.enableTrafficStatsNotification,
                     enableVpnPrivateAddressBypass = appState.enableVpnPrivateAddressBypass,
+                    enableVpnAppBypass = appState.enableVpnAppBypass,
                     enableVpnAppendHttpProxy = appState.enableVpnAppendHttpProxy,
                     enableVpnHevTun = appState.enableVpnHevTun,
                     enableAutoConnect = appState.enableAutoConnect,
@@ -301,7 +270,7 @@ private fun SettingsContent(
                     enableRootBootScript = appState.enableRootBootScript,
                     enableRootEbpfRules = appState.enableRootEbpfRules,
                     enableRootEbpfDirectCidrBypass = appState.enableRootEbpfDirectCidrBypass,
-                    enableRootDeepSleep = appState.enableRootDeepSleep,
+                    enableRootSleepSupport = appState.enableRootSleepSupport,
                     enableRootFakeIcmp = appState.enableRootFakeIcmp,
                     enableRootIpv6Disabler = appState.enableRootIpv6Disabler,
                     externalInterfacesSummary = externalInterfacesSummary,
@@ -313,6 +282,9 @@ private fun SettingsContent(
                     },
                     onEnableVpnPrivateAddressBypassChange = { enabled ->
                         updateAppState { state -> state.copy(enableVpnPrivateAddressBypass = enabled) }
+                    },
+                    onEnableVpnAppBypassChange = { enabled ->
+                        updateAppState { state -> state.copy(enableVpnAppBypass = enabled) }
                     },
                     onEnableVpnAppendHttpProxyChange = { enabled ->
                         updateAppState { state -> state.copy(enableVpnAppendHttpProxy = enabled) }
@@ -403,8 +375,8 @@ private fun SettingsContent(
                     onEnableRootEbpfDirectCidrBypassChange = { enabled ->
                         updateAppState { state -> state.copy(enableRootEbpfDirectCidrBypass = enabled) }
                     },
-                    onEnableRootDeepSleepChange = { enabled ->
-                        updateAppState { state -> state.copy(enableRootDeepSleep = enabled) }
+                    onEnableRootSleepSupportChange = { enabled ->
+                        updateAppState { state -> state.copy(enableRootSleepSupport = enabled) }
                     },
                     onEnableRootFakeIcmpChange = { enabled ->
                         updateAppState { state -> state.copy(enableRootFakeIcmp = enabled) }
@@ -418,7 +390,7 @@ private fun SettingsContent(
                     onOpenPrivateAddresses = { sheetState.openPrivateAddresses(appState) },
                 )
             }
-            settingsSection("settings_privacy") {
+            settingsSection("settings_privacy", SettingsColumn.Start) {
                 SettingsPrivacySection(
                     hideRecentTasks = appState.hideRecentTasks,
                     onHideRecentTasksChange = { hidden -> updateAppState { it.copy(hideRecentTasks = hidden) } },
@@ -428,7 +400,29 @@ private fun SettingsContent(
                     onHideLauncherIconChange = { hidden -> updateAppState { it.copy(hideLauncherIcon = hidden) } },
                 )
             }
-            settingsSection("settings_backup_restore") {
+            settingsSection("settings_appearance", SettingsColumn.Start) {
+                SettingsAppearanceSection(
+                    colorModeOptions = colorModeOptions,
+                    colorMode = appState.colorMode,
+                    keyColorOptions = keyColorOptions,
+                    seedIndex = appState.seedIndex,
+                    languageOptions = languageOptions,
+                    languageMode = appState.languageMode,
+                    isThemeColorMode = isThemeColorMode,
+                    enableAllProxyGroup = appState.enableAllProxyGroup,
+                    enableDeletionConfirmation = appState.enableDeletionConfirmation,
+                    onColorModeChange = { index -> updateAppState { state -> state.copy(colorMode = index) } },
+                    onSeedIndexChange = { index -> updateAppState { state -> state.copy(seedIndex = index) } },
+                    onLanguageModeChange = { index -> updateAppState { state -> state.copy(languageMode = index) } },
+                    onEnableAllProxyGroupChange = { enabled ->
+                        updateAppState { state -> state.copy(enableAllProxyGroup = enabled) }
+                    },
+                    onEnableDeletionConfirmationChange = { enabled ->
+                        updateAppState { state -> state.copy(enableDeletionConfirmation = enabled) }
+                    },
+                )
+            }
+            settingsSection("settings_backup_restore", SettingsColumn.End) {
                 SettingsBackupRestoreSection(
                     onBackupUserData = {
                         if (!backupRestoreInProgress) {
@@ -471,7 +465,7 @@ private fun SettingsContent(
                     },
                 )
             }
-            settingsSection("settings_logs") {
+            settingsSection("settings_logs", SettingsColumn.End) {
                 SettingsLogsSection(
                     enableAccessLog = appState.enableAccessLog,
                     onOpenCoreLogs = { navigator.push(Route.CoreLogs) },
@@ -479,7 +473,7 @@ private fun SettingsContent(
                     onOpenLogcatLogs = { navigator.push(Route.LogcatLogs) },
                 )
             }
-            settingsSection("settings_about") {
+            settingsSection("settings_about", SettingsColumn.End) {
                 SettingsAboutSection(
                     onOpenAbout = { navigator.push(Route.About) },
                     onOpenLicenses = { navigator.push(Route.License) },

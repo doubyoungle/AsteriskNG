@@ -14,6 +14,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URI
 import kotlinx.coroutines.delay
+import kotlin.time.Duration.Companion.milliseconds
 import features.resources.runtime.writeResourceAtomically as writeAtomically
 
 internal class AndroidResourceFileDownloader {
@@ -34,7 +35,7 @@ internal class AndroidResourceFileDownloader {
             }
             try {
                 if (proxy != null) {
-                    AndroidResourceFileLogger.info("Resource file update will use local proxy ${proxy.host}:${proxy.port}")
+                    AndroidResourceFileLogger.debug("Downloading resource via local proxy")
                 }
                 proxy.withProxyAuthenticator {
                     downloadWithRedirects(url, target, proxy, onProgress)
@@ -44,10 +45,10 @@ internal class AndroidResourceFileDownloader {
                 AndroidResourceFileDownloadCancellation.throwIfCancelled()
                 if (error !is IOException) throw error
                 if (++attempt < MaxRetries) {
-                    delay(RetryBackoffMs * (1L shl (attempt - 1)))
+                    delay((RetryBackoffMs * (1L shl (attempt - 1))).milliseconds)
                 } else {
                     if (!viaProxy) throw error
-                    AndroidResourceFileLogger.info("Proxy download failed, falling back to direct connection")
+                    AndroidResourceFileLogger.debug("Retrying resource download directly")
                     viaProxy = false
                     attempt = 0
                 }
